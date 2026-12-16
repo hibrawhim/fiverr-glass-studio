@@ -1,0 +1,145 @@
+# Fiverr Glass Studio (Chrome) — what changed
+
+**Files in v4.1** (keep them together in one folder; run `setup_and_install.bat` once, then use the shortcut
+or run `fiverr_studio_app.py`):
+`fiverr_studio_app.py`, `studio_engine.py`, `chrome_profiles.py`, `inbox_reader.py`, `account_status.py`,
+`profile_transfer.py`, `clean_caches.py`, `setup_and_install.bat`, `uninstall.bat`, `CHANGES.md`.
+
+## Chrome v4.1 — brought up to the Edge v4.1 build
+
+The Chrome edition goes from v3 straight to v4.1. It now runs the same engine and window as the Edge
+edition, with Chrome as the browser, so everything in the v4 and v4.1 notes below is in the Chrome edition too.
+
+**Upgrading from Chrome v3 (nothing to move by hand):**
+- Copy the new files over the old ones in the same folder. `setup_and_install.bat` now also installs
+  `cryptography` (for 📦 Transfer). If setup already ran, the Studio installs it the first time you export or import.
+- **Profiles and logins:** the same folders as v3: `~/FiverrStudioChromeProfiles` (main), plus
+  `~/FiverrChromeStudioProfiles` and `~/ChromeScrapeProfiles`. Profile #IDs, ports (9500+), notes, tags
+  and 🔴 logged-out flags are read from your existing `profiles.json`.
+- **Settings:** still in `config_chrome.json`, so your Telegram token, chat ID, tag and timings carry over.
+  Three settings were renamed in v4 and are converted on first start: human-touch attempts, human-touch
+  pages (now full URLs: a bare `inbox` becomes `https://www.fiverr.com/inbox`) and
+  *Send message & notification content in alerts*.
+- **Alert history** moved to `alert_state.json`. The first check after upgrading may resend unread items
+  you were already alerted about, once.
+- `uninstall.bat` is the v4.1 version, set for the Chrome folders, `chrome.exe` and the
+  `Fiverr Glass Studio (Chrome)` shortcut. It only closes Chrome processes that use Studio profiles.
+
+**Chrome-specific details:**
+- Edge profile folders are never adopted or opened in Chrome. If a profile's folder turns out to be an Edge
+  folder, it gets a fresh `<name>-chrome` folder instead.
+- A debug port answered by Edge is ignored, so both editions can run side by side
+  (Edge uses ports 9300+, Chrome 9500+).
+- If `chrome.exe`'s launcher exits while the browser is still starting, the launch waits a few seconds more
+  instead of failing (also for the hidden Chrome that 📦 Transfer uses).
+- `CHROME_PATH` points to a specific chrome.exe, `CHROME_EXTRA_ARGS` adds switches (e.g. `--disable-gpu`),
+  `CHROME_PROFILES_ROOT` moves the main profile folder.
+- **Transfer files are the same format in both editions.** A `.fsprofile` exported from the Edge Studio
+  can be imported here, and the other way round. The login comes across; extensions from the Edge store
+  won't run in Chrome.
+
+## v4.1 — account health: restricted accounts & ID-verification deadline
+
+New file: **`account_status.py`** (keep it with the others).
+
+Built from two real accounts: one showing Fiverr's *"To keep offering services on Fiverr, verify your identity by
+December 25, 2026."* banner, and one that Fiverr had signed out. Everything is **read-only**: nothing is clicked
+or submitted.
+
+- **Restricted / blocked detection.** Each session checks the seller dashboard (on launch, then every 30 min) for:
+  - Fiverr's own account flags in the page data: `isBlocked`, `isActive`;
+  - Fiverr's own restriction messages, e.g. *"Your account is currently restricted…"* and *"Your identity has not
+    been verified. Verify it now to reactivate your account."*
+
+  Fiverr's general warnings (*"…may result in your account being restricted"*) are **not** counted.
+  When a profile becomes restricted you get a ⛔ desktop and Telegram alert, and another when the restriction is gone.
+- **ID-verification deadline with days left.** The date is read from the banner, and the card shows
+  **🪪 Verify ID: 10 days left (by Dec 25)**. The count updates every day, then shows *due TODAY* and
+  *OVERDUE by N days*. Colours: blue more than 7 days, amber 3–7, red 2 or fewer.
+  - An alert is sent when a deadline first appears, then a **daily reminder** once it is within
+    *ID Verification: Daily Reminder When ≤ Days Left* (default 7). Within 2 days the reminder is urgent.
+  - Fiverr's verification status (*new / pending / approved…*) is read once with the same call Fiverr's
+    verification page makes, and is shown when it changes from *new*.
+- **"Signed out by Fiverr".** A logged-out profile that still carries Fiverr's *was_logged_in* marker means Fiverr
+  ended the login itself. That often follows a restriction or a security reset. The card says
+  **⚠ SIGNED OUT BY FIVERR**, and the alert says so too.
+- **On the card:** a new account line (✅ OK / 🪪 deadline / ⛔ restricted / ⚠ signed out) with the time of the
+  last check. The footer shows totals: ⛔ Restricted and 🪪 Verify ID. You can search `restricted` or `verify` in the filter box.
+- **⋯ → 🔍 Check Account Status Now** checks one profile on demand. It opens the profile minimized if it is
+  closed, then closes it again.
+- **Settings:** *Check Accounts: Restricted & ID-Verification Deadline* (on by default) and the reminder days.
+
+## v4 — bug fixes, Close All, spam cleanup, Bring to Front, export/import
+
+### Bug fix: profiles not closing after a bad-connection session
+Causes found:
+- If the link to a profile dropped (slow network, attach timeout), the session ended **without closing Chrome**,
+  because closing required a live Playwright connection.
+- The close call itself (`Browser.close`) had no time limit. On a bad connection it could hang forever and
+  freeze that worker.
+- The fallback close raised *"has no debug port, close its window manually"* when Chrome was slow to answer,
+  so the forced close never ran.
+- A profile left open by a failed close counted as "opened by you" next cycle and was then **never closed again**.
+
+Fixes:
+- Every close is now verified: a graceful close with a time limit, then a forced end of **only that profile's**
+  Chrome processes, then a check that its lock is gone.
+- Every DevTools call that used to wait forever now has a time limit: page checks, window minimize,
+  tab close, mouse activity.
+- The launch phase has its own time limit.
+- A profile the Studio opened earlier is still treated as the Studio's.
+- **End-of-cycle sweep.** After every cycle, anything this run opened that is still open gets closed.
+- If a profile truly will not close, you get an alert. It is retried every 30 s.
+
+### Bug fix: more profiles open than "Max Concurrent"
+Causes found: profiles that failed to close kept running while their worker moved on to the next profile,
+and the "already open" leftovers piled up cycle after cycle. The worker count was also fixed at cycle start.
+
+Fix: a **slot gate**. A profile takes a slot just before Chrome opens and gives it back only once it is
+*verified closed*. A profile that could not be closed keeps its slot, so nothing new opens in its place.
+Changing *Max Concurrent* while running now takes effect at the next launch.
+The log shows `3/3 profiles open (…)` while the next profile waits for a slot.
+(Profiles **you** opened yourself before the run are left open when their session ends, as before, and no
+longer count once their session is over. If *Close Each Profile When Its Session Ends* is off, profiles stay
+open on purpose and stop counting too.)
+
+### New
+1. **🔒 Close All (stronger).** Closes every open Studio profile **in parallel**, forcing any that don't respond,
+   and tells you if one is still open. If automation is running, it offers to stop it first.
+2. **Empty unread messages marked read.** Blocked-spam conversations that show as unread with no text are marked
+   read automatically (setting *Mark EMPTY Unread Messages as Read*, on by default). They never trigger an alert.
+   - It uses the same call as the header's own "Mark as Read" button (`POST /conversations/mark_as_read`),
+     at most 10 per check, paced. If Fiverr answers 403/429, it stops until the next check.
+   - Only items with **no text** (or a deleted last message) qualify. Attachment, offer, order and call
+     messages are never touched, and messages with text stay unread.
+   - Each one is logged (`🧹 Marked 2 empty unread conversation(s) as read: user1, user2`) and kept in
+     `alert_state.json` → `spam_marked`.
+   - ⋯ menu → **Mark Empty (Spam) Unread as Read Now** runs it on demand.
+3. **Bring a profile to the front.** **Tap the card** of an open profile, or press its new **🗔 Front** button
+   (also in the ⋯ menu). The window is restored and focused.
+   - During automation, that profile is then **not minimized, reloaded or redirected** for
+     *Bring-to-Front: Pause Auto-Minimize* minutes (default 10). You can use it without the Studio pulling it away.
+   - The card shows `👁 In front — … min`. ⋯ → **Minimize & Let Automation Manage It** ends the pause early.
+4. **📦 Transfer: export/import a profile with its login, password-protected.**
+   - **Export** (toolbar 📦 Transfer, or ⋯ → Export This Profile): tick profiles, enter a password twice
+     (8+ characters) and pick a folder. Each profile becomes one `<ID> <Name>.fsprofile` file.
+   - **Import** on the other PC (Studio installed, Chrome or Chrome edition): 📦 Transfer → enter the file password → choose the file(s).
+     Each one becomes a **new** profile with a new #ID; " (imported)" is added if the name is taken.
+     Notes and tags are kept.
+   - **Why it works across PCs:** Chrome locks its cookie database to the Windows account, so a copied folder opens
+     logged out. Export reads the cookies through Chrome itself. Import writes them back through Chrome on the new PC,
+     which saves them under that PC's key.
+   - Also carried: Local Storage, IndexedDB, Preferences, Bookmarks, Extensions and History.
+     Not carried: caches, saved passwords, autofill and open tabs.
+   - **Privacy:** the whole file is encrypted (scrypt + AES-256-GCM, checked chunk by chunk). Without the
+     password nothing is readable, not even the profile name. A wrong password, a cut-off copy or an edited
+     file is refused, and a failed import leaves nothing behind.
+   - The file contains a **live login**. Use a strong password, send the password separately from the file,
+     and delete the file after importing.
+   - CLI: `python profile_transfer.py export --profile 3 --out D:\Transfer` /
+     `python profile_transfer.py import "D:\Transfer\3 Name.fsprofile"`.
+
+---
+
+## v3
+See the Chrome v3 notes: rolling queue, logged-out and human-touch handling, cache cleaner, profile #IDs, unread content in alerts, uninstaller.
