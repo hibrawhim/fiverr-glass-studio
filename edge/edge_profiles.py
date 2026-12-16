@@ -114,6 +114,7 @@ def _write_folder_meta(folder: Path, name: str, entry: dict) -> None:
             "created": entry.get("created"),
             "last_used": entry.get("last_used"),
             "cloned_from": entry.get("cloned_from"),
+            "hidden": bool(entry.get("hidden")),
         }
         # Skip the write when nothing changed (this used to rewrite every profile's
         # meta file on every 3.5 s GUI poll).
@@ -350,6 +351,9 @@ def sync_registry_with_folders(reg: dict, default_notes: str = "") -> tuple[dict
         if not updated_entry.get("last_used") and fmeta.get("last_used"):
             updated_entry["last_used"] = fmeta["last_used"]
             changed = True
+        if "hidden" not in updated_entry and fmeta.get("hidden"):
+            updated_entry["hidden"] = True
+            changed = True
 
         port = updated_entry.get("port")
         if not isinstance(port, int) or port < 1024 or port in used_ports:
@@ -421,6 +425,7 @@ def sync_registry_with_folders(reg: dict, default_notes: str = "") -> tuple[dict
             "last_used": last_used,
             "cloned_from": cloned_from,
             "recovered": True,
+            "hidden": bool(fmeta.get("hidden") or hint_entry.get("hidden")),
         }
         used_dirs.add(resolved_str.lower())
         if not is_running(folder):
@@ -523,6 +528,25 @@ def set_account_status(name: str, status: dict | None) -> bool:
         reg[k]["account"] = new
     mutate(_apply)
     return changed["v"]
+
+
+def is_hidden(entry: dict) -> bool:
+    """Hidden profiles are left out of the grid (filter "🙈 Hidden" shows them). Display only:
+    automation still runs them unless "Skip hidden profiles in automation" is on."""
+    return bool((entry or {}).get("hidden"))
+
+
+def set_hidden(names, hidden: bool) -> int:
+    """Hide or unhide profiles by name. Returns how many changed."""
+    def _apply(reg):
+        n = 0
+        for name in names:
+            k = key_for(reg, name)
+            if k and bool(reg[k].get("hidden")) != bool(hidden):
+                reg[k]["hidden"] = bool(hidden)   # kept as False (not removed) so recovery can't re-hide it
+                n += 1
+        return n
+    return mutate(_apply)
 
 
 def get_account_status(entry: dict) -> dict:

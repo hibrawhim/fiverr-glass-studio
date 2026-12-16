@@ -70,6 +70,9 @@ powershell -NoProfile -ExecutionPolicy Bypass -Command ^
     "  $lnk.Save();" ^
     "}"
 
+:: Give the shortcuts the studio's own icon
+"!PY_EXE!" "!HERE!app_icon.py" --shortcuts >nul 2>&1
+
 echo %DATE% %TIME% > "!HERE!.setup_ix_complete"
 echo.
 echo ====================================================================

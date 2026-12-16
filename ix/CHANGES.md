@@ -1,8 +1,31 @@
 # Fiverr Glass Studio (ixBrowser) — what changed
 
-**Files in v2.3** (keep them together in one folder and run `fiverr_ix_app.py` as before):
+**Files in v2.4.0** (keep them together in one folder and run `fiverr_ix_app.py` as before):
 `fiverr_ix_app.py`, `fiverr_auto_ix.py`, `account_status.py` (new), `inbox_reader.py`, `ix_bridge.py`,
-`clean_caches.py`, `setup_ix.bat`, `uninstall_ix.bat`, `CHANGES.md`. No new packages.
+`clean_caches.py`, `speed_check.py`, `version.py`, `app_icon.py`, `updater.py`, `update_ui.py`, `setup_ix.bat`, `uninstall_ix.bat`, `CHANGES.md`. No new packages.
+
+## v2.4.0 — filters, hidden profiles, Speed Check, studio icon, auto-update
+
+New files: **`speed_check.py`, `version.py`, `app_icon.py`, `updater.py`, `update_ui.py`** (keep them with the others).
+
+- **Filter menu** next to the search box: All (except hidden), Open, Closed, Automode ON/OFF, Needs attention,
+  Logged out, Human touch, Restricted, Verify ID, Account OK, Not checked yet, Hidden, All incl. hidden.
+  The choice is remembered. The search box now takes several words and `#ID`. A line shows *Showing X of Y · 🙈 N hidden*.
+- **Group filter** beside the status filter (lists your ixBrowser groups).
+- **Hide profiles.** *🙈 Hide / Unhide…* in the toolbar (many at once) or in a profile's ⋯ menu. Hidden profiles
+  leave the grid (see them with the *🙈 Hidden* filter); they are stored in profile_hidden.json. Settings → *Skip Hidden
+  Profiles in Automation* (off by default) also keeps automation away from them.
+- **⚡ Speed Check.** Checks many accounts at once for unread **messages**, **notifications** and **account health**
+  (restricted / verify ID / logged out). Choose 1–10 at once, quick-select (all visible, open only, needs attention),
+  live results, Stop button, optional Telegram summary. Read-only: nothing is answered or clicked; messages are only
+  marked read if you tick that box.
+- **Studio icon.** The window, taskbar and the Desktop / Start Menu / pinned-taskbar shortcuts now use the studio's own
+  icon (not the browser's or a generic one). Each update refreshes them once; *Settings → Updates → Fix Icons* does it
+  by hand. The studio has its own taskbar identity, so it no longer groups with Python.
+- **Auto-update** (Settings → Updates). Checks GitHub every 6 h (adjustable) and shows a banner: *What's new /
+  Update now / Later*. Downloads are checked (SHA-256 per file), your data files are never touched, the old version
+  is backed up, and if the new version fails to start it is rolled back automatically. *Roll Back* is one click.
+  Optional: install automatically when idle (30 s countdown), beta channel, token for a private repository.
 
 ## v2.3 — ported from Edge Studio v4 / v4.1
 

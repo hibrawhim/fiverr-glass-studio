@@ -30,6 +30,9 @@ Import (on the other PC, Studio installed):
 The file holds a live login: anyone with the file AND the password can use the account.
 Use a strong password and delete the file after importing.
 
+Export lock: once an export password is set in the Studio (📦 Transfer), every export, in the
+Studio or on the command line, asks for it before it starts.
+
 CLI:
   python profile_transfer.py export --profile 3 --out "D:\\Transfer"
   python profile_transfer.py import "D:\\Transfer\\3 MyProfile.fsprofile"
@@ -522,6 +525,78 @@ def import_profile(path, password: str, new_name: str | None = None, log=print) 
         shutil.rmtree(tmpdir, ignore_errors=True)
 
 
+# ============================================================ export lock (password needed to START an export)
+# The lock is a scrypt hash stored in the studio's config file under "export_lock". It is separate
+# from the file password: the export password decides WHO may start an export on this PC, the file
+# password protects the .fsprofile file itself and is needed again to import it.
+EXPORT_LOCK_KEY = "export_lock"
+_LOCK_FAILS = {"n": 0, "until": 0.0}
+_LOCK_GUARD = threading.Lock()
+
+
+def config_path() -> Path:
+    try:
+        import version
+        sid = version.STUDIO_ID
+    except Exception:
+        sid = "edge"
+    return APP_DIR / ("config_chrome.json" if sid == "chrome" else "config.json")
+
+
+def make_export_lock(password: str) -> dict:
+    """A new lock record for `password` (store it as settings["export_lock"])."""
+    err = check_password_strength(password)
+    if err:
+        raise TransferError(err)
+    salt = os.urandom(16)
+    key = _derive_key(password, salt)
+    return {"v": 1, "salt": base64.b64encode(salt).decode(), "hash": base64.b64encode(key).decode(),
+            "n": SCRYPT_N, "r": SCRYPT_R, "p": SCRYPT_P, "set_at": datetime.now().isoformat(timespec="seconds")}
+
+
+def export_lock_is_set(lock) -> bool:
+    return isinstance(lock, dict) and bool(lock.get("hash")) and bool(lock.get("salt"))
+
+
+def lock_wait_seconds() -> int:
+    """Seconds left before another attempt is accepted (after repeated wrong passwords)."""
+    return max(0, int(_LOCK_FAILS["until"] - time.time() + 0.999))
+
+
+def check_export_lock(lock, password: str) -> bool:
+    """True when `password` opens the export lock. Wrong answers make the next try wait longer
+    (5 s after the 3rd, doubling up to 5 min)."""
+    import hmac
+    if not export_lock_is_set(lock):
+        return True
+    with _LOCK_GUARD:
+        if time.time() < _LOCK_FAILS["until"]:
+            return False
+        try:
+            salt = base64.b64decode(lock["salt"])
+            want = base64.b64decode(lock["hash"])
+            got = _derive_key(password or "x", salt, int(lock.get("n", SCRYPT_N)), int(lock.get("r", SCRYPT_R)),
+                              int(lock.get("p", SCRYPT_P)))
+        except Exception:
+            return False
+        if hmac.compare_digest(got, want):
+            _LOCK_FAILS.update(n=0, until=0.0)
+            return True
+        _LOCK_FAILS["n"] += 1
+        if _LOCK_FAILS["n"] >= 3:
+            _LOCK_FAILS["until"] = time.time() + min(300, 5 * 2 ** (_LOCK_FAILS["n"] - 3))
+        return False
+
+
+def load_export_lock() -> dict | None:
+    try:
+        cfg = json.loads(config_path().read_text("utf-8"))
+        lock = cfg.get(EXPORT_LOCK_KEY)
+        return lock if export_lock_is_set(lock) else None
+    except Exception:
+        return None
+
+
 # ============================================================ CLI
 def _ask_password(confirm: bool) -> str:
     pw = getpass.getpass("Password: ")
@@ -546,6 +621,9 @@ def main():
         ref = a.profile.lstrip("#")
         reg = edge_profiles.load()
         name = next((n for n, v in reg.items() if ref.isdigit() and str(v.get("id")) == ref), a.profile)
+        lock = load_export_lock()
+        if lock and not check_export_lock(lock, getpass.getpass("Export password (set in the Studio): ")):
+            raise SystemExit("Wrong export password - export not started.")
         export_profile(name, a.out, _ask_password(True), allow_close_running=a.close_if_open)
     else:
         import_profile(a.file, _ask_password(False), new_name=a.name)

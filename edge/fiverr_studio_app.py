@@ -10,6 +10,11 @@ Files that must sit together in one folder:
   inbox_reader.py        - forwards new message/notification content in alerts; marks EMPTY spam unread as read
   account_status.py      - detects restricted accounts and the ID-verification deadline (days left)
   profile_transfer.py    - password-protected export/import of a profile + its login to another PC
+  speed_check.py         - ⚡ Speed Check: unread messages / notifications / account status of many profiles at once
+  version.py             - studio id + version number (read by the updater)
+  updater.py             - checks GitHub for a newer version, installs it safely, rolls back
+  update_ui.py           - update banner + Updates section in Settings
+  app_icon.py            - the studio's own icon (window, taskbar, shortcuts)
   uninstall.bat          - removes shortcuts/settings; asks before deleting profile data
 
 This build:
@@ -94,6 +99,14 @@ def _global_exception_hook(exc_type, exc_value, exc_tb):
 
 sys.excepthook = _global_exception_hook
 
+# Update guard first: if the last update never started, the previous version is put back
+# before anything else is imported (see updater.py).
+try:
+    import updater as _updater
+    _updater.boot_guard()
+except Exception as _ug_err:
+    log_boot(f"updater boot guard skipped: {_ug_err}")
+
 import asyncio
 import json
 import math
@@ -156,6 +169,33 @@ except Exception as _tr_err:
     log_boot(f"profile_transfer.py not available: {_tr_err}")
 
 try:
+    import speed_check
+    HAS_SPEED_CHECK = True
+except Exception as _sc_err:
+    HAS_SPEED_CHECK = False
+    log_boot(f"speed_check.py not available: {_sc_err}")
+
+try:
+    import version as _version
+    STUDIO_VERSION = _version.VERSION
+except Exception:
+    STUDIO_VERSION = "4.2.0"
+
+try:
+    import app_icon
+    app_icon.prepare_process()  # own taskbar button + icon (must run before the window exists)
+except Exception as _ic_err:
+    app_icon = None
+    log_boot(f"app_icon.py not available: {_ic_err}")
+
+try:
+    import update_ui
+    HAS_UPDATER = True
+except Exception as _up_err:
+    HAS_UPDATER = False
+    log_boot(f"update_ui.py / updater.py not available: {_up_err}")
+
+try:
     import clean_caches
     HAS_CLEANER = True
 except Exception as _clean_err:  # keep the Studio usable even if the file is missing
@@ -204,7 +244,25 @@ DEFAULT_CONFIG = {
     "focus_hold_mins": 10,
     "account_checks": True,
     "verify_alert_days": 7,
+    # --- v4.2
+    "grid_filter": "All (except hidden)",
+    "skip_hidden_in_automation": False,
+    "speed_check_cats": ["messages", "notifications", "account"],
+    "speed_check_at_once": 4,
+    "speed_check_mark_empty": False,
+    "speed_check_telegram": True,
+    "update_auto_check": True,
+    "update_check_hours": 6,
+    "update_auto_install": False,
+    "update_channel": "stable",
+    "update_token": "",
 }
+
+GRID_FILTERS = [
+    "All (except hidden)", "🟢 Open", "○ Closed", "⚡ Automode ON", "⚪ Automode OFF",
+    "⚠ Needs attention", "🚫 Logged out", "🖐 Human touch", "⛔ Restricted", "🪪 Verify ID",
+    "✅ Account OK", "🔍 Not checked yet", "🙈 Hidden", "👁 All incl. hidden",
+]
 
 
 def initialize_storage_and_recovery() -> Path:
@@ -379,9 +437,11 @@ class FluidProfileGridCanvas(ctk.CTkFrame):
         if not self.items_data:
             self.content_height = self.viewport_height
             self.canvas.configure(scrollregion=(0, 0, canvas_w, self.content_height))
+            filtered = bool(getattr(self.app, "_last_snapshot_sig", None) is not None and
+                            (self.app.ent_search.get().strip() or self.app.var_filter.get() != GRID_FILTERS[0]))
             self.canvas.create_text(
                 canvas_w // 2, self.viewport_height // 2,
-                text=(
+                text="No profiles match this filter / search.\nPress ✕ next to the search box to show all." if filtered else (
                     f"No Edge profiles found in {ACTIVE_ROOT}.\n"
                     "Click '➕ New Profile' or '🛠️ Recover Accounts' above to scan or create profiles!"
                 ),
@@ -436,7 +496,7 @@ class FluidProfileGridCanvas(ctk.CTkFrame):
         pid = info.get("pid")
         id_txt = f"#{pid}  " if pid else ""
         short_name = name if len(name) <= 19 else (name[:17] + "…")
-        display_title = f"{id_txt}{short_name}" + (" 🛠️" if is_recovered else "")
+        display_title = f"{id_txt}{short_name}" + (" 🛠️" if is_recovered else "") + (" 🙈" if info.get("hidden") else "")
         self.canvas.create_text(
             x1 + 70, y1 + 26, text=display_title,
             fill=THEME["text_main"], font=("Segoe UI", 12, "bold"), anchor="w"
@@ -922,7 +982,9 @@ class FiverrGlassStudio(ctk.CTk):
         super().__init__()
         ctk.set_appearance_mode("dark")
 
-        self.title("Fiverr Glass Studio (Edge Isolated Edition) — 60 FPS Fluid Profile Grid")
+        self.title(f"Fiverr Glass Studio (Edge Isolated Edition) v{STUDIO_VERSION} — 60 FPS Fluid Profile Grid")
+        if app_icon is not None:
+            app_icon.apply_window_icon(self)
         self.geometry("1240x780")
         self.minsize(1200, 680)
         self.configure(fg_color=THEME["bg_root"])
@@ -941,6 +1003,8 @@ class FiverrGlassStudio(ctk.CTk):
         ENGINE.on_change = lambda: None  # the 3.5 s grid poll picks up engine status
         self._closing = False
         self._cleanup_running = False
+        self._speed_check_running = False
+        self.updates = None
 
         self._build_layout()
         self._bind_global_wheel()
@@ -959,6 +1023,8 @@ class FiverrGlassStudio(ctk.CTk):
 
         if not self.settings.get("first_run_completed", False):
             self.after(400, self.open_setup_wizard)
+        if self.updates is not None:
+            self.updates.start()
 
     def _bind_global_wheel(self):
         def _on_wheel(event):
@@ -1007,11 +1073,17 @@ class FiverrGlassStudio(ctk.CTk):
         brand = ctk.CTkFrame(header, fg_color="transparent")
         brand.pack(side="left", padx=18, pady=12)
 
+        title_row = ctk.CTkFrame(brand, fg_color="transparent")
+        title_row.pack(anchor="w")
         ctk.CTkLabel(
-            brand, text="🟢 Fiverr Glass Studio (Edge Edition)",
+            title_row, text="🟢 Fiverr Glass Studio (Edge Edition)",
             font=ctk.CTkFont(family="Segoe UI", size=22, weight="bold"),
             text_color=THEME["text_main"]
-        ).pack(anchor="w")
+        ).pack(side="left")
+        ctk.CTkLabel(
+            title_row, text=f" v{STUDIO_VERSION}", font=ctk.CTkFont(family="Segoe UI", size=12, weight="bold"),
+            text_color=THEME["text_muted"]
+        ).pack(side="left", anchor="s", pady=(0, 3))
 
         self.lbl_engine_state = ctk.CTkLabel(
             brand, text="● ENGINE IDLE — Isolated Single-Tab Edge Mode (Ports 9300+)",
@@ -1065,6 +1137,23 @@ class FiverrGlassStudio(ctk.CTk):
         )
         self.tabs.pack(fill="both", expand=True, padx=16, pady=(4, 10))
 
+        if HAS_UPDATER:
+            try:
+                self.updates = update_ui.UpdateUI(
+                    root=self, theme=THEME, get_settings=lambda: self.settings,
+                    save_settings=lambda d: self._save_settings_dict(d, notify=False),
+                    log=self.gui_log,
+                    notify=lambda t, m, urgent=False: send_native_notification(t, m, urgent=urgent),
+                    telegram=lambda text: ENGINE.telegram(text),
+                    is_busy=lambda: self.is_running_job,
+                    stop_automation=self._stop_automation_then,
+                    quit_app=self._quit_for_update,
+                )
+                self.updates.build_banner(self, before=self.tabs)
+            except Exception as exc:
+                self.updates = None
+                log_boot(f"Update UI could not start: {traceback.format_exc()}")
+
         self.tab_grid = self.tabs.add("  🌐 Edge Profile Grid  ")
         self.tab_console = self.tabs.add("  📟 Live Activity & Message Feed  ")
         self.tab_settings = self.tabs.add("  ⚙️ Studio & Alert Settings  ")
@@ -1115,13 +1204,33 @@ class FiverrGlassStudio(ctk.CTk):
             command=lambda: self.refresh_profile_grid(force_redraw=True)
         ).pack(side="right", padx=12, pady=8)
 
+        row2 = ctk.CTkFrame(self.tab_grid, fg_color=THEME["bg_card"], corner_radius=12)
+        row2.pack(fill="x", padx=10, pady=(0, 8))
+        ctk.CTkLabel(row2, text="Filter:", text_color=THEME["text_muted"],
+                     font=ctk.CTkFont(size=12, weight="bold")).pack(side="left", padx=(12, 4), pady=6)
+        saved_filter = self.settings.get("grid_filter", GRID_FILTERS[0])
+        self.var_filter = tk.StringVar(value=saved_filter if saved_filter in GRID_FILTERS else GRID_FILTERS[0])
+        ctk.CTkOptionMenu(
+            row2, variable=self.var_filter, values=GRID_FILTERS, width=190, height=32,
+            fg_color=THEME["accent_secondary"], button_color=THEME["accent_primary"],
+            button_hover_color=THEME["accent_hover"], command=self._on_filter_change
+        ).pack(side="left", padx=4, pady=6)
         self.ent_search = ctk.CTkEntry(
-            toolbar, placeholder_text="🔍 Name, #ID, notes, restricted, verify",
+            row2, placeholder_text="🔍 Search: name, #ID, notes, restricted, verify, hidden…",
             fg_color=THEME["bg_root"], border_color=THEME["border_glass"],
-            width=160, height=34
+            width=330, height=32
         )
-        self.ent_search.pack(side="right", padx=5, pady=8)
+        self.ent_search.pack(side="left", padx=6, pady=6)
         self.ent_search.bind("<KeyRelease>", lambda e: self.refresh_profile_grid(force_redraw=True))
+        ctk.CTkButton(row2, text="✕", width=32, height=32, fg_color=THEME["bg_sidebar"],
+                      hover_color=THEME["bg_card_hover"], command=self._clear_filters).pack(side="left", padx=(0, 6))
+        self.lbl_showing = ctk.CTkLabel(row2, text="", text_color=THEME["text_dim"], font=ctk.CTkFont(size=11))
+        self.lbl_showing.pack(side="left", padx=8)
+        ctk.CTkButton(row2, text="🙈 Hide / Unhide…", fg_color="#334155", hover_color="#475569", height=32,
+                      width=130, command=self.open_hide_dialog).pack(side="right", padx=(4, 12), pady=6)
+        ctk.CTkButton(row2, text="⚡ Speed Check…", fg_color="#a16207", hover_color="#ca8a04", height=32, width=130,
+                      font=ctk.CTkFont(size=12, weight="bold"),
+                      command=lambda: self.open_speed_check()).pack(side="right", padx=4, pady=6)
 
         self.grid_canvas = FluidProfileGridCanvas(self.tab_grid, app_ref=self)
         self.grid_canvas.pack(fill="both", expand=True, padx=10, pady=(0, 6))
@@ -1209,6 +1318,7 @@ class FiverrGlassStudio(ctk.CTk):
                 "notes_val": notes_val,
                 "port": pdata.get("port", "N/A"),
                 "target_tag": target_tag,
+                "hidden": edge_profiles.is_hidden(pdata),
             }
         return snapshot
 
@@ -1239,20 +1349,95 @@ class FiverrGlassStudio(ctk.CTk):
 
         self.after(3500, self._schedule_background_grid_poll)
 
+    @staticmethod
+    def _filter_match(filt: str, info: dict) -> bool:
+        """Does a card pass the Filter drop-down? Hidden cards only show under 🙈 Hidden / 👁 All."""
+        hidden = info.get("hidden")
+        if filt == "🙈 Hidden":
+            return bool(hidden)
+        if filt == "👁 All incl. hidden":
+            return True
+        if hidden:
+            return False
+        acct = info.get("account") or {}
+        flag = info.get("flag", "")
+        if filt == "🟢 Open":
+            return info["is_running"] or "open" in info["st"]
+        if filt == "○ Closed":
+            return not (info["is_running"] or "open" in info["st"])
+        if filt == "⚡ Automode ON":
+            return info["is_tagged"]
+        if filt == "⚪ Automode OFF":
+            return not info["is_tagged"]
+        if filt == "🚫 Logged out":
+            return flag == "logged_out"
+        if filt == "🖐 Human touch":
+            return flag == "human_touch"
+        if filt == "⛔ Restricted":
+            return bool(acct.get("restricted"))
+        if filt == "🪪 Verify ID":
+            return bool(acct.get("verify_deadline")) and not acct.get("restricted")
+        if filt == "✅ Account OK":
+            return bool(acct.get("checked_at")) and not (acct.get("restricted") or acct.get("verify_deadline")
+                                                         or flag == "logged_out")
+        if filt == "🔍 Not checked yet":
+            return not acct.get("checked_at")
+        if filt == "⚠ Needs attention":
+            return bool(flag or acct.get("restricted") or acct.get("verify_deadline"))
+        return True
+
+    @staticmethod
+    def _search_match(query: str, name: str, info: dict) -> bool:
+        """Search box: every word must match (name, #ID, notes, status/account text, 'hidden')."""
+        hay = " ".join([
+            name.lower(), info["notes_val"].lower(), info["account_line"][0].lower(),
+            (info.get("engine_line") or ("", ""))[0].lower(), info.get("flag", "").replace("_", " "),
+            "hidden" if info.get("hidden") else "", "running open" if info["is_running"] else "stopped closed",
+            "automode tagged" if info["is_tagged"] else "untagged",
+        ])
+        for word in query.split():
+            w_id = word.lstrip("#")
+            if w_id.isdigit() and word.startswith("#"):
+                if str(info.get("pid")) != w_id:
+                    return False
+            elif w_id.isdigit() and str(info.get("pid")) == w_id:
+                continue
+            elif word not in hay:
+                return False
+        return True
+
+    def _on_filter_change(self, value: str):
+        self.settings["grid_filter"] = value
+        try:
+            CONFIG_FILE.write_text(json.dumps(self.settings, indent=2), "utf-8")
+        except Exception:
+            pass
+        self.refresh_profile_grid(force_redraw=True)
+
+    def _clear_filters(self):
+        self.ent_search.delete(0, "end")
+        self.var_filter.set(GRID_FILTERS[0])
+        self._on_filter_change(GRID_FILTERS[0])
+
+    def visible_profile_names(self) -> list:
+        """Names of the cards shown right now (after filter + search), in grid order."""
+        return [n for n, _ in (self.grid_canvas.items_data or [])]
+
     def _apply_snapshot_to_canvas(self, snapshot: dict, force_redraw: bool):
         query = self.ent_search.get().strip().lower() if hasattr(self, "ent_search") else ""
+        filt = self.var_filter.get() if hasattr(self, "var_filter") else GRID_FILTERS[0]
         all_names_sorted = sorted(snapshot.keys(), key=lambda k: (snapshot[k].get("pid") or 10**9, k.lower()))
 
-        if query:
-            q_id = query.lstrip("#")
-            visible_names = [
-                n for n in all_names_sorted
-                if query in n.lower() or query in snapshot[n]["notes_val"].lower()
-                or query in snapshot[n]["account_line"][0].lower()
-                or (q_id.isdigit() and str(snapshot[n].get("pid")) == q_id)
-            ]
-        else:
-            visible_names = all_names_sorted
+        visible_names = [
+            n for n in all_names_sorted
+            if self._filter_match(filt, snapshot[n]) and (not query or self._search_match(query, n, snapshot[n]))
+        ]
+        hidden_count = sum(1 for v in snapshot.values() if v.get("hidden"))
+        showing = f"Showing {len(visible_names)} of {len(snapshot)}"
+        if hidden_count and filt not in ("🙈 Hidden", "👁 All incl. hidden"):
+            showing += f"  ·  🙈 {hidden_count} hidden"
+        if hasattr(self, "lbl_showing") and self.lbl_showing.cget("text") != showing:
+            self.lbl_showing.configure(text=showing)
 
         items_list = [(n, snapshot[n]) for n in visible_names]
         new_sig = tuple(
@@ -1271,6 +1456,7 @@ class FiverrGlassStudio(ctk.CTk):
                 info["flag"],
                 info["engine_line"],
                 info["account_line"],
+                info["hidden"],
             )
             for n, info in items_list
         )
@@ -1418,6 +1604,7 @@ class FiverrGlassStudio(ctk.CTk):
         self.var_inbox_details = tk.BooleanVar()
         self.var_mark_empty = tk.BooleanVar()
         self.var_account_checks = tk.BooleanVar()
+        self.var_skip_hidden = tk.BooleanVar()
 
         for text, var in [
             ("Desktop Toast Alert on Unread Messages & Notifications", self.var_native_notif),
@@ -1433,6 +1620,7 @@ class FiverrGlassStudio(ctk.CTk):
             ("Send Message & Notification Content in Unread Alerts", self.var_inbox_details),
             ("Mark EMPTY Unread Messages as Read (blocked spam)", self.var_mark_empty),
             ("Check Accounts: Restricted & ID-Verification Deadline", self.var_account_checks),
+            ("Skip Hidden (🙈) Profiles in Automation", self.var_skip_hidden),
         ]:
             ctk.CTkSwitch(
                 right, text=text, variable=var,
@@ -1445,6 +1633,10 @@ class FiverrGlassStudio(ctk.CTk):
             font=ctk.CTkFont(size=13, weight="bold"), height=40,
             command=self.save_settings_from_tab
         ).pack(fill="x", padx=18, pady=(14, 18))
+
+        if self.updates is not None:
+            self.updates.build_settings_section(scroll).grid(row=1, column=0, columnspan=2, padx=8, pady=8,
+                                                             sticky="nsew")
 
         self._sync_settings_tab_vars()
 
@@ -1484,6 +1676,7 @@ class FiverrGlassStudio(ctk.CTk):
         self.var_focus_hold.set(str(s.get("focus_hold_mins", 10)))
         self.var_account_checks.set(bool(s.get("account_checks", True)))
         self.var_verify_days.set(str(s.get("verify_alert_days", 7)))
+        self.var_skip_hidden.set(bool(s.get("skip_hidden_in_automation", False)))
 
     def save_settings_from_tab(self):
         if not messagebox.askokcancel("Confirm Save Settings", f"Save and apply these changes to {CONFIG_FILE.name}?"):
@@ -1534,6 +1727,7 @@ class FiverrGlassStudio(ctk.CTk):
                 "focus_hold_mins": _num(self.var_focus_hold, "Bring-to-Front Pause", 0),
                 "account_checks": bool(self.var_account_checks.get()),
                 "verify_alert_days": _num(self.var_verify_days, "ID Verification Reminder Days", 0),
+                "skip_hidden_in_automation": bool(self.var_skip_hidden.get()),
             }
         except ValueError as err:
             messagebox.showerror("Invalid Value", str(err))
@@ -1709,13 +1903,115 @@ class FiverrGlassStudio(ctk.CTk):
 
         win = ctk.CTkToplevel(self)
         win.title("📦 Export / Import Profiles")
-        win.geometry("600x720")
+        win.geometry("620x760")
         win.configure(fg_color=THEME["bg_root"])
         win.transient(self)
         win.grab_set()
 
-        card = ctk.CTkFrame(win, fg_color=THEME["bg_card"], corner_radius=14, border_width=1, border_color=THEME["border_glass"])
+        card = ctk.CTkScrollableFrame(win, fg_color=THEME["bg_card"], corner_radius=14, border_width=1,
+                                      border_color=THEME["border_glass"])
         card.pack(fill="both", expand=True, padx=14, pady=14)
+
+        # ---- export lock: a password YOU set, asked before any export can start on this PC
+        lock_state = {"unlocked": False}
+        lock_box = ctk.CTkFrame(card, fg_color="#1e1b4b", corner_radius=10, border_width=1, border_color="#4338ca")
+        lock_box.pack(fill="x", padx=16, pady=(12, 4))
+
+        def _lock():
+            return self.settings.get("export_lock")
+
+        def _render_lock_box():
+            for w in lock_box.winfo_children():
+                w.destroy()
+            if lock_state["unlocked"]:
+                r = ctk.CTkFrame(lock_box, fg_color="transparent")
+                r.pack(fill="x", padx=10, pady=8)
+                ctk.CTkLabel(r, text="🔓 Export unlocked for this window.", text_color="#a5b4fc",
+                             font=ctk.CTkFont(size=12, weight="bold")).pack(side="left")
+                ctk.CTkButton(r, text="🔑 Change export password", width=180, height=28, fg_color="#3730a3",
+                              hover_color="#4338ca", command=_change_lock).pack(side="right")
+                return
+            if not profile_transfer.export_lock_is_set(_lock()):
+                ctk.CTkLabel(lock_box, justify="left", text_color="#c7d2fe", font=ctk.CTkFont(size=12), text=(
+                    "🔐 Set an EXPORT PASSWORD first. It is asked before any export can start on this PC,\n"
+                    "so nobody else at this computer can take your logins out. (Separate from the file\n"
+                    "password below, which protects the exported file and is needed to import it.)"
+                )).pack(anchor="w", padx=10, pady=(8, 4))
+                r = ctk.CTkFrame(lock_box, fg_color="transparent")
+                r.pack(fill="x", padx=10, pady=(0, 8))
+                v1, v2 = tk.StringVar(), tk.StringVar()
+                ctk.CTkEntry(r, textvariable=v1, show="•", width=170, placeholder_text="new export password",
+                             fg_color=THEME["bg_root"]).pack(side="left")
+                ctk.CTkEntry(r, textvariable=v2, show="•", width=170, placeholder_text="repeat",
+                             fg_color=THEME["bg_root"]).pack(side="left", padx=6)
+
+                def _set():
+                    if v1.get() != v2.get():
+                        messagebox.showerror("Export password", "The two passwords do not match.", parent=win)
+                        return
+                    try:
+                        rec = profile_transfer.make_export_lock(v1.get())
+                    except profile_transfer.TransferError as exc:
+                        messagebox.showerror("Export password", str(exc), parent=win)
+                        return
+                    self._save_settings_dict({"export_lock": rec}, notify=False)
+                    lock_state["unlocked"] = True
+                    self.gui_log("🔐 Export password set. Every export now asks for it first.")
+                    _render_lock_box()
+                    _sync_export_state()
+                ctk.CTkButton(r, text="Set", width=60, fg_color="#4338ca", command=_set).pack(side="left")
+                return
+            r = ctk.CTkFrame(lock_box, fg_color="transparent")
+            r.pack(fill="x", padx=10, pady=8)
+            ctk.CTkLabel(r, text="🔒 Export is locked. Export password:", text_color="#c7d2fe",
+                         font=ctk.CTkFont(size=12, weight="bold")).pack(side="left")
+            vu = tk.StringVar()
+            ent = ctk.CTkEntry(r, textvariable=vu, show="•", width=170, fg_color=THEME["bg_root"])
+            ent.pack(side="left", padx=6)
+
+            def _unlock(_e=None):
+                wait = profile_transfer.lock_wait_seconds()
+                if wait:
+                    messagebox.showwarning("Export password", f"Too many wrong tries. Wait {wait} s.", parent=win)
+                    return
+                if profile_transfer.check_export_lock(_lock(), vu.get()):
+                    lock_state["unlocked"] = True
+                    self.gui_log("🔓 Export unlocked.")
+                    _render_lock_box()
+                    _sync_export_state()
+                else:
+                    vu.set("")
+                    log_boot("Wrong export password entered")
+                    self.gui_log("⚠️ Wrong export password — export stays locked.")
+                    messagebox.showerror("Export password", "Wrong export password.", parent=win)
+            ent.bind("<Return>", _unlock)
+            ctk.CTkButton(r, text="🔓 Unlock", width=90, fg_color="#4338ca", command=_unlock).pack(side="left")
+            win.after(200, ent.focus_set)
+
+        def _change_lock():
+            old = simpledialog.askstring("Change export password", "Current export password:", show="•", parent=win)
+            if old is None:
+                return
+            if not profile_transfer.check_export_lock(_lock(), old):
+                messagebox.showerror("Export password", "Wrong export password.", parent=win)
+                return
+            new1 = simpledialog.askstring("Change export password", "New export password (8+ characters):",
+                                          show="•", parent=win)
+            if not new1:
+                return
+            new2 = simpledialog.askstring("Change export password", "Repeat the new export password:", show="•",
+                                          parent=win)
+            if new1 != new2:
+                messagebox.showerror("Export password", "The two passwords do not match.", parent=win)
+                return
+            try:
+                rec = profile_transfer.make_export_lock(new1)
+            except profile_transfer.TransferError as exc:
+                messagebox.showerror("Export password", str(exc), parent=win)
+                return
+            self._save_settings_dict({"export_lock": rec}, notify=False)
+            self.gui_log("🔑 Export password changed.")
+            messagebox.showinfo("Export password", "Export password changed.", parent=win)
 
         ctk.CTkLabel(card, text="📦 Export profiles (with their login)", font=ctk.CTkFont(size=16, weight="bold"),
                      text_color=THEME["text_main"]).pack(anchor="w", padx=16, pady=(12, 0))
@@ -1724,6 +2020,7 @@ class FiverrGlassStudio(ctk.CTk):
             "with the same password. The file holds a live login: keep the password private and delete\n"
             "the file once it is imported."
         )).pack(anchor="w", padx=16, pady=(2, 6))
+        _render_lock_box()
 
         reg = edge_profiles.load()
         es = ENGINE.status_snapshot() if ENGINE.running else {}
@@ -1763,10 +2060,23 @@ class FiverrGlassStudio(ctk.CTk):
                     bt.configure(state="disabled" if b else "normal")
                 if msg:
                     status.configure(text=msg)
+                if not b:
+                    _sync_export_state()
+            except Exception:
+                pass
+
+        def _sync_export_state():
+            try:
+                b_exp.configure(state="normal" if lock_state["unlocked"] else "disabled",
+                                text="📦 Choose Folder & Export Selected" if lock_state["unlocked"]
+                                else "🔒 Unlock export above first")
             except Exception:
                 pass
 
         def _export():
+            if not lock_state["unlocked"]:
+                messagebox.showinfo("Export locked", "Enter the export password above first.", parent=win)
+                return
             names = [n for n, v in picks.items() if v.get()]
             if not names:
                 messagebox.showinfo("Nothing Selected", "Tick at least one profile to export.", parent=win)
@@ -1810,6 +2120,7 @@ class FiverrGlassStudio(ctk.CTk):
                               command=_export)
         b_exp.pack(fill="x", padx=16, pady=(8, 12))
         buttons.append(b_exp)
+        _sync_export_state()
 
         ctk.CTkFrame(card, height=2, fg_color=THEME["border_glass"]).pack(fill="x", padx=16, pady=4)
         ctk.CTkLabel(card, text="📥 Import profiles from another PC", font=ctk.CTkFont(size=16, weight="bold"),
@@ -2074,12 +2385,13 @@ class FiverrGlassStudio(ctk.CTk):
     def action_profile_more_dialog(self, name: str):
         win = ctk.CTkToplevel(self)
         win.title(f"⚙️ Manage Edge Profile — {name}")
-        win.geometry("440x700")
+        win.geometry("460x720")
         win.configure(fg_color=THEME["bg_root"])
         win.transient(self)
         win.grab_set()
 
-        card = ctk.CTkFrame(win, fg_color=THEME["bg_card"], corner_radius=14, border_width=1, border_color=THEME["border_glass"])
+        card = ctk.CTkScrollableFrame(win, fg_color=THEME["bg_card"], corner_radius=14, border_width=1,
+                                      border_color=THEME["border_glass"])
         card.pack(fill="both", expand=True, padx=16, pady=16)
 
         entry_now = edge_profiles.load().get(name, {})
@@ -2159,6 +2471,18 @@ class FiverrGlassStudio(ctk.CTk):
             win.destroy()
             self.action_check_account(name)
 
+        def _speed():
+            win.destroy()
+            self.open_speed_check(preselect=[name])
+
+        def _toggle_hidden():
+            win.destroy()
+            now_hidden = not edge_profiles.is_hidden(edge_profiles.load().get(name, {}))
+            edge_profiles.set_hidden([name], now_hidden)
+            self.gui_log(f"{'🙈 Hid' if now_hidden else '👁 Unhid'} profile '{name}'."
+                         + (" Use the Filter → 🙈 Hidden to see it again." if now_hidden else ""))
+            self.refresh_profile_grid(force_redraw=True)
+
         is_open = bool(entry_now) and edge_profiles.is_running(entry_now.get("dir", ""))
         buttons = [("🏳️ Clear Logged-Out / Human-Touch Flag", "#78350f", _clear_flag)] if flag_info else []
         if is_open:
@@ -2170,6 +2494,7 @@ class FiverrGlassStudio(ctk.CTk):
             text, col, _ = self._account_line(acct_now, edge_profiles.get_flag(entry_now))
             ctk.CTkLabel(card, text=text, text_color=col, wraplength=380, justify="center",
                          font=ctk.CTkFont(size=12, weight="bold")).pack(pady=(0, 6))
+        buttons.append(("⚡ Speed Check (messages, notifications, account)", "#a16207", _speed))
         buttons.append(("🔍 Check Account Status Now", "#0f766e", _check_account))
         buttons.append(("📨 Send Unread Content Now", "#164e63", _read_inbox))
         buttons.append(("🧹 Mark Empty (Spam) Unread as Read Now", "#164e63", _mark_empty))
@@ -2178,6 +2503,8 @@ class FiverrGlassStudio(ctk.CTk):
             ("✏️ Edit Notes / Tags", THEME["accent_secondary"], _edit_notes),
             ("🏷️ Rename Profile", "#134e4a", _rename),
             ("📋 Clone This Profile", "#134e4a", _clone),
+            ("👁 Unhide This Profile" if edge_profiles.is_hidden(entry_now) else "🙈 Hide This Profile",
+             "#334155", _toggle_hidden),
             ("📂 Open Data Folder in Explorer", "#1e293b", _open_dir),
             ("🗑️ Delete Profile Permanently", THEME["danger"], _delete),
         ]:
@@ -2422,6 +2749,329 @@ class FiverrGlassStudio(ctk.CTk):
                       height=36, font=ctk.CTkFont(size=13, weight="bold"),
                       command=lambda: _run(True)).pack(side="right", expand=True, fill="x", padx=(6, 0))
 
+    # ---------------------------------------------------------- hide / unhide
+    def open_hide_dialog(self):
+        reg = edge_profiles.load()
+        win = ctk.CTkToplevel(self)
+        win.title("🙈 Hide / Unhide Profiles")
+        win.geometry("520x620")
+        win.configure(fg_color=THEME["bg_root"])
+        win.transient(self)
+        win.grab_set()
+        card = ctk.CTkFrame(win, fg_color=THEME["bg_card"], corner_radius=14, border_width=1,
+                            border_color=THEME["border_glass"])
+        card.pack(fill="both", expand=True, padx=14, pady=14)
+        ctk.CTkLabel(card, text="🙈 Hidden profiles", font=ctk.CTkFont(size=16, weight="bold"),
+                     text_color=THEME["text_main"]).pack(anchor="w", padx=16, pady=(12, 0))
+        ctk.CTkLabel(card, justify="left", text_color=THEME["text_dim"], font=ctk.CTkFont(size=11), text=(
+            "Ticked = hidden from the grid. Hidden profiles are NOT deleted or changed, and automation\n"
+            "still runs them unless Settings → 'Skip Hidden Profiles in Automation' is on.\n"
+            "See them any time with Filter → 🙈 Hidden."
+        )).pack(anchor="w", padx=16, pady=(2, 6))
+        q = tk.StringVar()
+        ent = ctk.CTkEntry(card, textvariable=q, placeholder_text="🔍 narrow the list…", fg_color=THEME["bg_root"])
+        ent.pack(fill="x", padx=16, pady=(2, 4))
+        lst = ctk.CTkScrollableFrame(card, fg_color=THEME["bg_root"])
+        lst.pack(fill="both", expand=True, padx=16, pady=4)
+        vars_ = {}
+        rows = {}
+        for n, e in sorted(reg.items(), key=lambda kv: (kv[1].get("id") or 10**9, kv[0].lower())):
+            v = tk.BooleanVar(value=edge_profiles.is_hidden(e))
+            cb = ctk.CTkCheckBox(lst, text=edge_profiles.profile_label(n, e), variable=v, text_color=THEME["text_main"],
+                                 fg_color="#475569")
+            cb.pack(anchor="w", padx=6, pady=2)
+            vars_[n], rows[n] = v, cb
+
+        def _narrow(_e=None):
+            t = q.get().strip().lower()
+            for n, cb in rows.items():
+                cb.pack_forget()
+            for n, cb in rows.items():
+                if not t or t in edge_profiles.profile_label(n, reg[n]).lower():
+                    cb.pack(anchor="w", padx=6, pady=2)
+        ent.bind("<KeyRelease>", _narrow)
+
+        bar = ctk.CTkFrame(card, fg_color="transparent")
+        bar.pack(fill="x", padx=16, pady=(6, 12))
+
+        def _tick_visible_grid():
+            for n in self.visible_profile_names():
+                if n in vars_:
+                    vars_[n].set(True)
+
+        def _save():
+            hide = [n for n, v in vars_.items() if v.get() and not edge_profiles.is_hidden(reg[n])]
+            show = [n for n, v in vars_.items() if not v.get() and edge_profiles.is_hidden(reg[n])]
+            a = edge_profiles.set_hidden(hide, True) if hide else 0
+            b = edge_profiles.set_hidden(show, False) if show else 0
+            self.gui_log(f"🙈 Hidden: {a} profile(s) hidden, {b} unhidden.")
+            win.destroy()
+            self.refresh_profile_grid(force_redraw=True)
+
+        ctk.CTkButton(bar, text="Tick cards shown in grid", width=170, fg_color="#334155",
+                      command=_tick_visible_grid).pack(side="left")
+        ctk.CTkButton(bar, text="Unhide all", width=90, fg_color="#1e293b",
+                      command=lambda: [v.set(False) for v in vars_.values()]).pack(side="left", padx=6)
+        ctk.CTkButton(bar, text="💾 Save", width=90, fg_color=THEME["accent_primary"], hover_color=THEME["accent_hover"],
+                      command=_save).pack(side="right")
+
+    # ---------------------------------------------------------- ⚡ speed check (many profiles at once)
+    def open_speed_check(self, preselect=None):
+        if not (HAS_SPEED_CHECK and HAS_INBOX_READER):
+            messagebox.showerror("Module Missing", "speed_check.py and inbox_reader.py must be in the Studio folder.")
+            return
+        if self._speed_check_running:
+            messagebox.showinfo("Speed Check", "A Speed Check is already running — see its window or the feed.")
+            return
+        reg = edge_profiles.load()
+        es = ENGINE.status_snapshot() if ENGINE.running else {}
+        busy_phases = {"launching", "session", "human_touch", "closing", "logged_out"}
+        visible = set(self.visible_profile_names())
+        pre = set(preselect) if preselect else visible
+
+        win = ctk.CTkToplevel(self)
+        win.title("⚡ Speed Check — many profiles at once")
+        win.geometry("760x780")
+        win.configure(fg_color=THEME["bg_root"])
+        win.transient(self)
+
+        top = ctk.CTkFrame(win, fg_color=THEME["bg_card"], corner_radius=14, border_width=1,
+                           border_color=THEME["border_glass"])
+        top.pack(fill="x", padx=14, pady=(14, 6))
+        ctk.CTkLabel(top, text="⚡ Speed Check", font=ctk.CTkFont(size=17, weight="bold"),
+                     text_color=THEME["text_main"]).pack(anchor="w", padx=16, pady=(10, 0))
+        ctk.CTkLabel(top, justify="left", text_color=THEME["text_dim"], font=ctk.CTkFont(size=11), text=(
+            "Opens each ticked profile once (minimized), reads every chosen category in that one visit, and\n"
+            "closes it again if it was closed. Several profiles run side by side. Nothing is opened, clicked or\n"
+            "marked read on Fiverr (except EMPTY spam conversations, if you tick that)."
+        )).pack(anchor="w", padx=16, pady=(2, 6))
+        cats_saved = set(self.settings.get("speed_check_cats") or speed_check.CATEGORIES)
+        cat_vars = {}
+        crow = ctk.CTkFrame(top, fg_color="transparent")
+        crow.pack(fill="x", padx=12, pady=2)
+        for key, text in speed_check.CATEGORIES.items():
+            v = tk.BooleanVar(value=key in cats_saved)
+            ctk.CTkCheckBox(crow, text=text, variable=v, text_color=THEME["text_main"],
+                            fg_color=THEME["accent_primary"]).pack(side="left", padx=4)
+            cat_vars[key] = v
+        orow = ctk.CTkFrame(top, fg_color="transparent")
+        orow.pack(fill="x", padx=12, pady=(2, 10))
+        var_mark = tk.BooleanVar(value=bool(self.settings.get("speed_check_mark_empty", False)))
+        var_tg = tk.BooleanVar(value=bool(self.settings.get("speed_check_telegram", True)))
+        var_n = tk.StringVar(value=str(self.settings.get("speed_check_at_once", 4)))
+        ctk.CTkCheckBox(orow, text="Mark EMPTY spam unread as read", variable=var_mark, text_color=THEME["text_main"],
+                        fg_color=THEME["accent_primary"]).pack(side="left", padx=4)
+        ctk.CTkCheckBox(orow, text="Send results to Telegram", variable=var_tg, text_color=THEME["text_main"],
+                        fg_color=THEME["accent_primary"]).pack(side="left", padx=8)
+        ctk.CTkOptionMenu(orow, variable=var_n, values=[str(i) for i in range(1, speed_check.MAX_AT_ONCE + 1)],
+                          width=70, fg_color=THEME["accent_secondary"], button_color=THEME["accent_primary"]
+                          ).pack(side="right", padx=4)
+        ctk.CTkLabel(orow, text="Profiles at once:", text_color=THEME["text_muted"]).pack(side="right")
+        if ENGINE.running:
+            ctk.CTkLabel(top, text="⚠ Automation is running: profiles in a session now are skipped, and closed "
+                                   "profiles are opened in addition to the automation's.",
+                         text_color=THEME["warning"], font=ctk.CTkFont(size=11, weight="bold"),
+                         wraplength=700, justify="left").pack(anchor="w", padx=16, pady=(0, 8))
+
+        mid = ctk.CTkFrame(win, fg_color=THEME["bg_card"], corner_radius=14, border_width=1,
+                           border_color=THEME["border_glass"])
+        mid.pack(fill="both", expand=True, padx=14, pady=6)
+        sel = ctk.CTkFrame(mid, fg_color="transparent")
+        sel.pack(fill="x", padx=12, pady=(8, 2))
+        lbl_count = ctk.CTkLabel(sel, text="", text_color=THEME["text_muted"], font=ctk.CTkFont(size=12, weight="bold"))
+        lbl_count.pack(side="left")
+        lst = ctk.CTkScrollableFrame(mid, height=170, fg_color=THEME["bg_root"])
+        lst.pack(fill="x", padx=12, pady=4)
+        picks = {}
+        order = sorted(reg.items(), key=lambda kv: (kv[1].get("id") or 10**9, kv[0].lower()))
+
+        def _update_count(*_):
+            lbl_count.configure(text=f"{sum(v.get() for v in picks.values())} of {len(picks)} ticked")
+
+        for n, e in order:
+            busy = es.get(n, {}).get("phase") in busy_phases
+            tag = "  (in automation now)" if busy else ("  🙈" if edge_profiles.is_hidden(e) else "")
+            v = tk.BooleanVar(value=(n in pre and not busy))
+            cb = ctk.CTkCheckBox(lst, text=edge_profiles.profile_label(n, e) + tag, variable=v, command=_update_count,
+                                 text_color=THEME["text_main"] if not busy else THEME["text_dim"],
+                                 fg_color=THEME["accent_primary"])
+            if busy:
+                cb.configure(state="disabled")
+            cb.pack(anchor="w", padx=6, pady=1)
+            picks[n] = v
+
+        def _pick(fn):
+            for n, e in order:
+                if es.get(n, {}).get("phase") in busy_phases:
+                    continue
+                picks[n].set(bool(fn(n, e)))
+            _update_count()
+
+        for text, fn in [
+            (f"Shown in grid ({len(visible)})", lambda n, e: n in visible),
+            ("Automode ON", lambda n, e: ENGINE.profile_matches_tag(e)),
+            ("Open now", lambda n, e: edge_profiles.is_running(e["dir"])),
+            ("All", lambda n, e: True),
+            ("None", lambda n, e: False),
+        ]:
+            ctk.CTkButton(sel, text=text, height=26, width=10, fg_color="#1e293b", hover_color="#334155",
+                          command=lambda f=fn: _pick(f)).pack(side="right", padx=3)
+        _update_count()
+
+        out = ctk.CTkTextbox(mid, height=230, fg_color="#040d0b", text_color="#d1fae5",
+                             font=ctk.CTkFont(family="Consolas", size=12))
+        out.pack(fill="both", expand=True, padx=12, pady=(4, 6))
+        bottom = ctk.CTkFrame(win, fg_color="transparent")
+        bottom.pack(fill="x", padx=14, pady=(0, 14))
+        lbl_prog = ctk.CTkLabel(bottom, text="", text_color=THEME["text_muted"], font=ctk.CTkFont(size=12, weight="bold"))
+        lbl_prog.pack(side="left")
+        stop_ev = threading.Event()
+        state = {"running": False}
+
+        def _write(line):
+            try:
+                out.insert("end", line + "\n")
+                out.see("end")
+            except Exception:
+                pass
+
+        def _start():
+            cats = [k for k, v in cat_vars.items() if v.get()]
+            names = [n for n, v in picks.items() if v.get()]
+            if not cats:
+                messagebox.showinfo("Speed Check", "Tick at least one thing to check.", parent=win)
+                return
+            if not names:
+                messagebox.showinfo("Speed Check", "Tick at least one profile.", parent=win)
+                return
+            at_once = max(1, min(speed_check.MAX_AT_ONCE, int(var_n.get())))
+            self._save_settings_dict({"speed_check_cats": cats, "speed_check_at_once": at_once,
+                                      "speed_check_mark_empty": bool(var_mark.get()),
+                                      "speed_check_telegram": bool(var_tg.get())}, notify=False)
+            names = [n for n in names if n not in ENGINE.inbox_reading]
+            stop_ev.clear()
+            state["running"] = True
+            self._speed_check_running = True
+            b_start.configure(state="disabled")
+            b_stop.configure(state="normal")
+            out.delete("1.0", "end")
+            total = len(names)
+            done = {"n": 0}
+            t0 = time.monotonic()
+            lbl_prog.configure(text=f"⏳ 0/{total} done · {at_once} at once")
+            _write(f"⚡ Checking {total} profile(s), {at_once} at once: {', '.join(speed_check.CATEGORIES[c].split(' ', 1)[1] for c in cats)}")
+            self.gui_log(f"⚡ Speed Check started: {total} profile(s), {at_once} at once.")
+
+            def _on_result(r):
+                done["n"] += 1
+                line = speed_check.result_line(r)
+                self.gui_log("⚡ " + line)
+                self.after(0, lambda: (_write(line), lbl_prog.configure(
+                    text=f"⏳ {done['n']}/{total} done · {at_once} at once · {int(time.monotonic() - t0)} s")))
+
+            def _work():
+                for n in names:
+                    ENGINE.inbox_reading.add(n)
+                results = []
+                try:
+                    results = asyncio.run(speed_check.run(names, cats, at_once, bool(var_mark.get()),
+                                                          log=self.gui_log, on_result=_on_result,
+                                                          stop_flag=stop_ev.is_set))
+                except Exception as exc:
+                    log_boot(traceback.format_exc())
+                    self.gui_log(f"❌ Speed Check error: {exc}")
+                finally:
+                    for n in names:
+                        ENGINE.inbox_reading.discard(n)
+                    self._speed_check_running = False
+                summ = speed_check.summary_text(results)
+                secs = int(time.monotonic() - t0)
+                self.gui_log(f"⚡ Speed Check finished in {secs} s: {summ}")
+                if var_tg.get() and results:
+                    self._speed_check_telegram(results, summ, secs)
+                if ENGINE.native_notifications and results:
+                    send_native_notification("⚡ Speed Check finished", summ)
+
+                def _done():
+                    state["running"] = False
+                    try:
+                        _write(("⏹ Stopped. " if stop_ev.is_set() else "✅ Done. ") + f"{secs} s — {summ}")
+                        lbl_prog.configure(text=f"✅ {len(results)}/{total} checked in {secs} s")
+                        b_start.configure(state="normal")
+                        b_stop.configure(state="disabled")
+                    except Exception:
+                        pass
+                    self.refresh_profile_grid(force_redraw=True)
+                self.after(0, _done)
+
+            threading.Thread(target=_work, daemon=True).start()
+
+        def _stop():
+            stop_ev.set()
+            lbl_prog.configure(text="⏹ Stopping after the profiles already running…")
+            b_stop.configure(state="disabled")
+
+        def _close():
+            if state["running"]:
+                if not messagebox.askokcancel("Speed Check running", "Stop the Speed Check after the profiles "
+                                                                     "already running and close this window?", parent=win):
+                    return
+                stop_ev.set()
+            win.destroy()
+
+        b_stop = ctk.CTkButton(bottom, text="⏹ Stop", width=90, fg_color=THEME["danger"], hover_color=THEME["danger_hover"],
+                               state="disabled", command=_stop)
+        b_stop.pack(side="right", padx=(6, 0))
+        b_start = ctk.CTkButton(bottom, text="⚡ Start Speed Check", width=170, fg_color="#a16207", hover_color="#ca8a04",
+                                font=ctk.CTkFont(size=13, weight="bold"), command=_start)
+        b_start.pack(side="right")
+        win.protocol("WM_DELETE_WINDOW", _close)
+
+    def _speed_check_telegram(self, results, summ, secs):
+        """One Telegram message: the summary, then every profile with something to report, with the
+        text of NEW unread items (items already sent before are not repeated)."""
+        lines = [f"⚡ *Speed Check (Edge)* — {len(results)} profile(s) in {secs} s", summ.replace("_", "\\_"), ""]
+        for r in sorted(results, key=lambda x: x.get("label", "")):
+            noteworthy = (r.get("unread_messages") or r.get("unread_notifications") or r.get("logged_out")
+                          or r.get("error") or (r.get("account") or {}).get("restricted")
+                          or (r.get("account") or {}).get("verify_deadline"))
+            if not noteworthy:
+                continue
+            lines.append("• " + speed_check.result_line(r).replace("_", "\\_").replace("*", ""))
+            res = r.get("inbox_res")
+            if res and res.get("ok") and HAS_INBOX_READER:
+                new = inbox_reader.take_new(r["name"], res)
+                for l in inbox_reader.content_lines(new, max_items=3, limit=200):
+                    lines.append("      " + l.replace("_", "\\_").replace("*", ""))
+        if len(lines) <= 3:
+            lines.append("Nothing unread, no account problems. ✅")
+        text = "\n".join(lines)
+        ENGINE.telegram(text[:3900] + ("\n…" if len(text) > 3900 else ""))
+
+    # ---------------------------------------------------------- update helpers
+    def _stop_automation_then(self, done_cb):
+        """Stop automation (the engine closes its own profiles), then call done_cb."""
+        if not self.is_running_job:
+            done_cb()
+            return
+        self.lbl_engine_state.configure(text="● STOPPING — for the update…", text_color=THEME["warning"])
+        self.btn_stop.configure(state="disabled")
+        ENGINE.request_stop()
+        worker = self.worker_thread
+
+        def _wait():
+            if worker is not None:
+                worker.join(timeout=240)
+            done_cb()
+        threading.Thread(target=_wait, daemon=True).start()
+
+    def _quit_for_update(self):
+        self._closing = True
+        try:
+            self.destroy()
+        except Exception:
+            os._exit(0)
+
     def gui_log(self, msg: str):
         log_boot(f"[GUI_LOG] {msg}")
         ts = datetime.now().strftime("%H:%M:%S")
@@ -2470,6 +3120,15 @@ class FiverrGlassStudio(ctk.CTk):
         if sys.platform != "win32":
             messagebox.showinfo("Windows Only", "Desktop/Start Menu shortcuts are only supported on Windows.")
             return
+        if app_icon is not None:
+            ok, out = app_icon.refresh_shortcuts(create=True)
+            if ok:
+                messagebox.showinfo("Shortcuts Created",
+                                    "Added 'Fiverr Glass Studio (Edge)' to your Desktop and Start Menu with the studio's "
+                                    "own icon.\n\nA copy pinned to the taskbar was updated too.\n\nIf an old icon still "
+                                    "shows, unpin it and pin the new Desktop shortcut again.")
+                return
+            log_boot(f"app_icon shortcut refresh failed, using the old method: {out}")
         try:
             vbs_path = APP_DIR / "launch_silent.vbs"
             vbs_content = (

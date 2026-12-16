@@ -1,0 +1,32 @@
+# Publishes a release automatically when a studio's version.py gets a new VERSION on main.
+# Push changed code (with a raised VERSION) to edge/, chrome/ or ix/ -> release + channels.json update.
+name: release
+
+on:
+  push:
+    branches: [main]
+    paths: ["edge/**", "chrome/**", "ix/**", "tools/publish.py"]
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Publish every studio whose version is new
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          python tools/publish.py all

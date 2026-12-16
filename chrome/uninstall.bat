@@ -66,6 +66,9 @@ for %%F in (config_chrome.json alert_state.json alert_state.tmp profiles.chrome.
 for %%F in ("%APP_DIR%\chrome_stdio_*.log") do del /f /q "%%~fF" && echo       removed %%~nxF
 if exist "%APP_DIR%\runs\inbox" rmdir /s /q "%APP_DIR%\runs\inbox" && echo       removed runs\inbox
 if exist "%APP_DIR%\runs" rmdir "%APP_DIR%\runs" 2>nul
+for %%F in (update_state.json updater.log _update_pending.json) do if exist "%APP_DIR%\%%F" del /f /q "%APP_DIR%\%%F" && echo       removed %%F
+for %%F in ("%APP_DIR%\studio_icon_*.ico" "%APP_DIR%\studio_icon_*.png") do del /f /q "%%~fF" && echo       removed %%~nxF
+for %%D in (_update_backup _update_staging) do if exist "%APP_DIR%\%%D" rmdir /s /q "%APP_DIR%\%%D" && echo       removed %%D
 if exist "%APP_DIR%\__pycache__" rmdir /s /q "%APP_DIR%\__pycache__" && echo       removed __pycache__
 
 rem ---------------------------------------------------------------- 4. profile data
@@ -122,7 +125,7 @@ echo       (only the Studio's own files; anything else in the folder is kept)
 choice /C YN /N /M "      Delete the program files too? [Y/N] "
 if errorlevel 2 goto :done_keep_files
 
-for %%F in (fiverr_studio_app.py studio_engine.py chrome_profiles.py clean_caches.py inbox_reader.py profile_transfer.py account_status.py setup_and_install.bat CHANGES.md) do if exist "%APP_DIR%\%%F" del /f /q "%APP_DIR%\%%F" && echo       removed %%F
+for %%F in (fiverr_studio_app.py studio_engine.py chrome_profiles.py clean_caches.py inbox_reader.py profile_transfer.py account_status.py speed_check.py version.py app_icon.py updater.py update_ui.py setup_and_install.bat CHANGES.md) do if exist "%APP_DIR%\%%F" del /f /q "%APP_DIR%\%%F" && echo       removed %%F
 call :summary
 echo       Removing uninstall.bat and the folder if it is now empty...
 echo.

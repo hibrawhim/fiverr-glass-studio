@@ -464,6 +464,7 @@ class StudioEngine:
         self.focus_hold_s = _int("focus_hold_mins", 10, 0) * 60
         self.account_checks = bool(s.get("account_checks", True))
         self.verify_alert_days = _int("verify_alert_days", 7, 0)
+        self.skip_hidden = bool(s.get("skip_hidden_in_automation", False))
 
     # ------------------------------------------------------------ control
     def request_stop(self):
@@ -525,6 +526,8 @@ class StudioEngine:
             return False, f"no '{self.target_tag}' tag"
         if self.skip_logged_out and edge_profiles.get_flag(entry) == "logged_out":
             return False, "flagged LOGGED OUT (clear the flag after logging back in)"
+        if getattr(self, "skip_hidden", False) and edge_profiles.is_hidden(entry):
+            return False, "hidden (setting: Skip Hidden Profiles in Automation)"
         return True, ""
 
     def resolve_targets(self, reg: dict) -> tuple[list, list]:

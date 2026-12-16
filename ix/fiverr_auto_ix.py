@@ -101,6 +101,7 @@ HUMAN_TOUCH_FALLBACK = "close"    # close | manual | continue
 HUMAN_TOUCH_TIMEOUT_SECONDS = 600 # manual-solve wait when fallback == "manual"
 
 SKIP_FLAGGED_LOGGED_OUT = True    # don't re-queue profiles flagged logged-out
+SKIP_HIDDEN = False               # leave profiles hidden in the grid (🙈) out of automation
 RETRY_FAILED_ONCE = True          # retry launch/network failures at the end of the cycle
 
 ENABLE_NATIVE_NOTIFICATIONS = True
@@ -342,6 +343,15 @@ def _claim_slot(pid: int):
 def _release_slot(pid: int):
     with _STATE_LOCK:
         SLOTS.pop(int(pid), None)
+
+
+def load_hidden_ids() -> set:
+    """IDs of profiles hidden in the grid (profile_hidden.json, written by the studio)."""
+    try:
+        data = json.loads((Path(__file__).resolve().parent / "profile_hidden.json").read_text("utf-8"))
+        return {int(x) for x in (data.get("hidden") or []) if str(x).isdigit()}
+    except Exception:
+        return set()
 
 
 def load_flags() -> dict:
@@ -2424,6 +2434,12 @@ async def run_automation_loop(run_once: bool = False, use_all: bool = False, loc
                         for t in skipped:
                             set_runtime(get_profile_id(t), "logged_out", "flagged - skipped")
                     targets = [t for t in targets if t not in skipped]
+                if SKIP_HIDDEN:
+                    hidden_ids = load_hidden_ids()
+                    hid = [t for t in targets if get_profile_id(t) in hidden_ids]
+                    if hid:
+                        log(f"🙈 Skipping {len(hid)} hidden profile(s) (setting: skip hidden profiles).")
+                        targets = [t for t in targets if t not in hid]
 
                 if not targets:
                     log(f"⚠️ No profiles to queue (tags {TARGET_TAGS}, {len(profiles_data)} profiles seen). Retrying in 30s...")

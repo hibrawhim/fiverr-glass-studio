@@ -22,7 +22,10 @@ del /q "%APPDATA%\Microsoft\Windows\Start Menu\Programs\Fiverr Glass Studio (ixB
 echo       Done.
 
 echo [3/3] Removing launcher, settings and control files...
-for %%F in (launch_ix_silent.vbs .setup_ix_complete .fiverr_auto_ix.pid .fiverr_auto_ix.stop config_ix.json config_ix.tmp config_ix_overrides.json profile_flags.json profile_flags.tmp account_status.json account_status.tmp alert_state.json alert_state.tmp) do del /q "%%F" >nul 2>&1
+for %%F in (launch_ix_silent.vbs .setup_ix_complete .fiverr_auto_ix.pid .fiverr_auto_ix.stop config_ix.json config_ix.tmp config_ix_overrides.json profile_flags.json profile_flags.tmp account_status.json account_status.tmp alert_state.json alert_state.tmp profile_hidden.json update_state.json updater.log _update_pending.json) do del /q "%%F" >nul 2>&1
+del /q studio_icon_*.ico studio_icon_*.png >nul 2>&1
+rmdir /s /q _update_backup >nul 2>&1
+rmdir /s /q _update_staging >nul 2>&1
 echo       Done. (Log files ix_studio_debug.log / ix_studio_gui_debug.log are kept.)
 
 echo.

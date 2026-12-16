@@ -103,6 +103,9 @@ powershell -NoProfile -ExecutionPolicy Bypass -Command ^
     "  $lnk.Save(); " ^
     "}"
 
+:: Give the shortcuts the studio's own icon (replaces the Chrome icon when it works)
+"%PY_EXE%" "%~dp0app_icon.py" --shortcuts >nul 2>&1
+
 :: Only mark setup complete after everything above succeeded
 echo %DATE% %TIME% > "%~dp0.setup_chrome_complete"
 

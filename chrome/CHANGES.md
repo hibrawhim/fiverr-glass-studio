@@ -1,9 +1,35 @@
 # Fiverr Glass Studio (Chrome) — what changed
 
-**Files in v4.1** (keep them together in one folder; run `setup_and_install.bat` once, then use the shortcut
+**Files in v4.2.0** (keep them together in one folder; run `setup_and_install.bat` once, then use the shortcut
 or run `fiverr_studio_app.py`):
 `fiverr_studio_app.py`, `studio_engine.py`, `chrome_profiles.py`, `inbox_reader.py`, `account_status.py`,
-`profile_transfer.py`, `clean_caches.py`, `setup_and_install.bat`, `uninstall.bat`, `CHANGES.md`.
+`profile_transfer.py`, `clean_caches.py`, `speed_check.py`, `version.py`, `app_icon.py`, `updater.py`, `update_ui.py`, `setup_and_install.bat`, `uninstall.bat`, `CHANGES.md`.
+
+## v4.2.0 — filters, hidden profiles, Speed Check, studio icon, auto-update
+
+New files: **`speed_check.py`, `version.py`, `app_icon.py`, `updater.py`, `update_ui.py`** (keep them with the others).
+
+- **Filter menu** next to the search box: All (except hidden), Open, Closed, Automode ON/OFF, Needs attention,
+  Logged out, Human touch, Restricted, Verify ID, Account OK, Not checked yet, Hidden, All incl. hidden.
+  The choice is remembered. The search box now takes several words and `#ID`. A line shows *Showing X of Y · 🙈 N hidden*.
+- **Hide profiles.** *🙈 Hide / Unhide…* in the toolbar (many at once) or in a profile's ⋯ menu. Hidden profiles
+  leave the grid (see them with the *🙈 Hidden* filter); they are stored in the profile list (kept through recovery). Settings → *Skip Hidden
+  Profiles in Automation* (off by default) also keeps automation away from them.
+- **Export password (transfer start lock).** The first time you open *Profile Transfer* you set an export
+  password; from then on the export button stays locked until it is entered. 3 wrong tries → a short wait that
+  doubles each time (max 5 min). *🔑 Change export password* is in the same box. The import (file) password is
+  unchanged. Forgot it? Close the studio, delete the `"export_lock"` entry from `config_chrome.json`, reopen.
+- **⚡ Speed Check.** Checks many accounts at once for unread **messages**, **notifications** and **account health**
+  (restricted / verify ID / logged out). Choose 1–10 at once, quick-select (all visible, open only, needs attention),
+  live results, Stop button, optional Telegram summary. Read-only: nothing is answered or clicked; messages are only
+  marked read if you tick that box.
+- **Studio icon.** The window, taskbar and the Desktop / Start Menu / pinned-taskbar shortcuts now use the studio's own
+  icon (not the browser's or a generic one). Each update refreshes them once; *Settings → Updates → Fix Icons* does it
+  by hand. The studio has its own taskbar identity, so it no longer groups with Python.
+- **Auto-update** (Settings → Updates). Checks GitHub every 6 h (adjustable) and shows a banner: *What's new /
+  Update now / Later*. Downloads are checked (SHA-256 per file), your data files are never touched, the old version
+  is backed up, and if the new version fails to start it is rolled back automatically. *Roll Back* is one click.
+  Optional: install automatically when idle (30 s countdown), beta channel, token for a private repository.
 
 ## Chrome v4.1 — brought up to the Edge v4.1 build
 

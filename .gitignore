@@ -1,0 +1,25 @@
+__pycache__/
+*.pyc
+dist/
+tools/dev/
+studio_icon_*
+*.log
+# local data that must never be committed
+config.json
+config_chrome.json
+config_ix.json
+config_ix_overrides.json
+alert_state.json
+account_status.json
+profile_flags.json
+profile_hidden.json
+update_state.json
+profiles*.json
+*.vbs
+_update_*/
+_update_pending.json
+runs/
+.setup_*
+
+# local build output
+out/
