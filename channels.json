@@ -1,0 +1,144 @@
+{
+  "edge": {
+    "version": "4.2.0",
+    "tag": "edge-v4.2.0",
+    "zip": "https://github.com/hibrawhim/fiverr-glass-studio/releases/download/edge-v4.2.0/edge-4.2.0.zip",
+    "sha256": "6cee57e029aa8c10beb774df03ed58d1ba7d9ffb4e4699e8f5e2174355fa02d5",
+    "notes": "## v4.2.0 \u2014 filters, hidden profiles, Speed Check, studio icon, auto-update\n\nNew files: **`speed_check.py`, `version.py`, `app_icon.py`, `updater.py`, `update_ui.py`** (keep them with the others).\n\n- **Filter menu** next to the search box: All (except hidden), Open, Closed, Automode ON/OFF, Needs attention,\n  Logged out, Human touch, Restricted, Verify ID, Account OK, Not checked yet, Hidden, All incl. hidden.\n  The choice is remembered. The search box now takes several words and `#ID`. A line shows *Showing X of Y \u00b7 \ud83d\ude48 N hidden*.\n- **Hide profiles.** *\ud83d\ude48 Hide / Unhide\u2026* in the toolbar (many at once) or in a profile's \u22ef menu. Hidden profiles\n  leave the grid (see them with the *\ud83d\ude48 Hidden* filter); they are stored in the profile list (kept through recovery). Settings \u2192 *Skip Hidden\n  Profiles in Automation* (off by default) also keeps automation away from them.\n- **Export password (transfer start lock).** The first time you open *Profile Transfer* you set an export\n  password; from then on the export button stays locked until it is entered. 3 wrong tries \u2192 a short wait that\n  doubles each time (max 5 min). *\ud83d\udd11 Change export password* is in the same box. The import (file) password is\n  unchanged. Forgot it? Close the studio, delete the `\"export_lock\"` entry from `config.json`, reopen.\n- **\u26a1 Speed Check.** Checks many accounts at once for unread **messages**, **notifications** and **account health**\n  (restricted / verify ID / logged out). Choose 1\u201310 at once, quick-select (all visible, open only, needs attention),\n  live results, Stop button, optional Telegram summary. Read-only: nothing is answered or clicked; messages are only\n  marked read if you tick that box.\n- **Studio icon.** The window, taskbar and the Desktop / Start Menu / pinned-taskbar shortcuts now use the studio's own\n  icon (not the browser's or a generic one). Each update refreshes them once; *Settings \u2192 Updates \u2192 Fix Icons* does it\n  by hand. The studio has its own taskbar identity, so it no longer groups with Python.\n- **Auto-update** (Settings \u2192 Updates). Checks GitHub every 6 h (adjustable) and shows a banner: *What's new /\n  Update now / Later*. Downloads are checked (SHA-256 per file), your data files are never touched, the old version\n  is backed up, and if the new version fails to start it is rolled back automatically. *Roll Back* is one click.\n  Optional: install automatically when idle (30 s countdown), beta channel, token for a private repository.",
+    "min_python": "3.10",
+    "requires": [
+      {
+        "module": "customtkinter",
+        "pip": "customtkinter"
+      },
+      {
+        "module": "PIL",
+        "pip": "pillow"
+      },
+      {
+        "module": "playwright",
+        "pip": "playwright"
+      },
+      {
+        "module": "requests",
+        "pip": "requests"
+      },
+      {
+        "module": "cryptography",
+        "pip": "cryptography"
+      }
+    ],
+    "files": {
+      "CHANGES.md": "2571e10ded19a89cfc85ada386ae540a11399b5ccc733c23b421ff744941d577",
+      "account_status.py": "695a46148006da8c56fb7df137990e35724cca366bbe5e84e1db3e67bf319c5e",
+      "app_icon.py": "27b1c1fa40ea6a5b7b815c3b299b09c4aec24d1e933ee5f11f5c010f4f2aaec1",
+      "clean_caches.py": "5b18e0d3542c0ce43253aaa3f20dc10e76e8a654ba3b9fb258038fbe31a3ea05",
+      "edge_profiles.py": "922cebcb3049d4e8d9ea41b10ec7ec0ea54a934899952b2d1b328c2d9e81403e",
+      "fiverr_studio_app.py": "9861f4c6f27d79e357eefe84a33a894442cdbfb1b740787ec1d129dcd855b5d3",
+      "inbox_reader.py": "cfef20f239110438e57c544724bfc94db74fba708d2a7f172d2598d73d5c63f1",
+      "profile_transfer.py": "f4aae613ec01fe61fdb106b3aff08c828e9ca7099fe10ccac29447064e07258b",
+      "speed_check.py": "e328f86bfb4e89c499af6e3f5f05630cbc25039f9330c8604b7d1804ef9577c2",
+      "studio_engine.py": "701b1a0df8a0eb7addc59d61ce957e62238d767394fdd3e9430e1a704ec321f7",
+      "uninstall.bat": "41814f7fd54fdf5621347fbb6612216b5f3ccce4a1f24d223fe9be6a26077f2f",
+      "update_ui.py": "2d2b6de3b2d33b4d09d06aa2d6c498453f5861e2100a8984ec60f08c63935a20",
+      "updater.py": "1cde0767d85764534086cf36f34588870ff5ab2fe78c7b8cd1f81613bfdb0e50",
+      "version.py": "d16b9affc62b2467b11c659f0d32708328f63ab24f73cbf298fb2dfae1888f27"
+    },
+    "published_at": "2026-12-16T15:17:09+00:00"
+  },
+  "chrome": {
+    "version": "4.2.0",
+    "tag": "chrome-v4.2.0",
+    "zip": "https://github.com/hibrawhim/fiverr-glass-studio/releases/download/chrome-v4.2.0/chrome-4.2.0.zip",
+    "sha256": "fd756706b12f3d25954ea8ae80c90ade88eb7dbe68919b41915d8ef97aced243",
+    "notes": "## v4.2.0 \u2014 filters, hidden profiles, Speed Check, studio icon, auto-update\n\nNew files: **`speed_check.py`, `version.py`, `app_icon.py`, `updater.py`, `update_ui.py`** (keep them with the others).\n\n- **Filter menu** next to the search box: All (except hidden), Open, Closed, Automode ON/OFF, Needs attention,\n  Logged out, Human touch, Restricted, Verify ID, Account OK, Not checked yet, Hidden, All incl. hidden.\n  The choice is remembered. The search box now takes several words and `#ID`. A line shows *Showing X of Y \u00b7 \ud83d\ude48 N hidden*.\n- **Hide profiles.** *\ud83d\ude48 Hide / Unhide\u2026* in the toolbar (many at once) or in a profile's \u22ef menu. Hidden profiles\n  leave the grid (see them with the *\ud83d\ude48 Hidden* filter); they are stored in the profile list (kept through recovery). Settings \u2192 *Skip Hidden\n  Profiles in Automation* (off by default) also keeps automation away from them.\n- **Export password (transfer start lock).** The first time you open *Profile Transfer* you set an export\n  password; from then on the export button stays locked until it is entered. 3 wrong tries \u2192 a short wait that\n  doubles each time (max 5 min). *\ud83d\udd11 Change export password* is in the same box. The import (file) password is\n  unchanged. Forgot it? Close the studio, delete the `\"export_lock\"` entry from `config_chrome.json`, reopen.\n- **\u26a1 Speed Check.** Checks many accounts at once for unread **messages**, **notifications** and **account health**\n  (restricted / verify ID / logged out). Choose 1\u201310 at once, quick-select (all visible, open only, needs attention),\n  live results, Stop button, optional Telegram summary. Read-only: nothing is answered or clicked; messages are only\n  marked read if you tick that box.\n- **Studio icon.** The window, taskbar and the Desktop / Start Menu / pinned-taskbar shortcuts now use the studio's own\n  icon (not the browser's or a generic one). Each update refreshes them once; *Settings \u2192 Updates \u2192 Fix Icons* does it\n  by hand. The studio has its own taskbar identity, so it no longer groups with Python.\n- **Auto-update** (Settings \u2192 Updates). Checks GitHub every 6 h (adjustable) and shows a banner: *What's new /\n  Update now / Later*. Downloads are checked (SHA-256 per file), your data files are never touched, the old version\n  is backed up, and if the new version fails to start it is rolled back automatically. *Roll Back* is one click.\n  Optional: install automatically when idle (30 s countdown), beta channel, token for a private repository.",
+    "min_python": "3.10",
+    "requires": [
+      {
+        "module": "customtkinter",
+        "pip": "customtkinter"
+      },
+      {
+        "module": "PIL",
+        "pip": "pillow"
+      },
+      {
+        "module": "playwright",
+        "pip": "playwright"
+      },
+      {
+        "module": "requests",
+        "pip": "requests"
+      },
+      {
+        "module": "cryptography",
+        "pip": "cryptography"
+      }
+    ],
+    "files": {
+      "CHANGES.md": "772a023214a03c30f4419404bf9ca4a07df5ac86d1d546609df6695aa6897141",
+      "account_status.py": "2db38590996b75a50fefb15ac56b9220b9d05b365f9b59a638f5aa2b06bf0d09",
+      "app_icon.py": "27b1c1fa40ea6a5b7b815c3b299b09c4aec24d1e933ee5f11f5c010f4f2aaec1",
+      "chrome_profiles.py": "fb5c07b4221971d51babf8da69365707647bf25d6a5821bb9eb634ff79695a66",
+      "clean_caches.py": "5b18e0d3542c0ce43253aaa3f20dc10e76e8a654ba3b9fb258038fbe31a3ea05",
+      "fiverr_studio_app.py": "473675d945e919d1ec40502ef16cc7b3712677cac77fc97634b635c3ffdf74c8",
+      "inbox_reader.py": "562fabc082911dbc35be313c583b9b7a789fa7f8b1028c43e5048bdb9d336e5b",
+      "profile_transfer.py": "98a759108acc5c16778224192923ceadf355c42ab44e14e054c01d8880059e26",
+      "setup_and_install.bat": "639b22f39be30f7651717f325c1170067b5b7aedb3b2006f5cddf61128f3c515",
+      "speed_check.py": "e328f86bfb4e89c499af6e3f5f05630cbc25039f9330c8604b7d1804ef9577c2",
+      "studio_engine.py": "6a610b360a9e57e4bdc0991fa1272ce0eafdbdb51c9b294b9cae9fbfff86ce23",
+      "uninstall.bat": "b0d402be228d2c15f23c2dc7e8e75a8d649ff5c1d86b764cd782edbe4780e509",
+      "update_ui.py": "2d2b6de3b2d33b4d09d06aa2d6c498453f5861e2100a8984ec60f08c63935a20",
+      "updater.py": "1cde0767d85764534086cf36f34588870ff5ab2fe78c7b8cd1f81613bfdb0e50",
+      "version.py": "b2aaea2a2f8889036a56494176ca6e2c9d4efe8501d2d159a51243b9a2d49a4c"
+    },
+    "published_at": "2026-12-16T15:17:14+00:00"
+  },
+  "ix": {
+    "version": "2.4.0",
+    "tag": "ix-v2.4.0",
+    "zip": "https://github.com/hibrawhim/fiverr-glass-studio/releases/download/ix-v2.4.0/ix-2.4.0.zip",
+    "sha256": "ed58a97568ecc21ad4ddc53ef1b708359cb4b00dc585422faaf15ccefc693160",
+    "notes": "## v2.4.0 \u2014 filters, hidden profiles, Speed Check, studio icon, auto-update\n\nNew files: **`speed_check.py`, `version.py`, `app_icon.py`, `updater.py`, `update_ui.py`** (keep them with the others).\n\n- **Filter menu** next to the search box: All (except hidden), Open, Closed, Automode ON/OFF, Needs attention,\n  Logged out, Human touch, Restricted, Verify ID, Account OK, Not checked yet, Hidden, All incl. hidden.\n  The choice is remembered. The search box now takes several words and `#ID`. A line shows *Showing X of Y \u00b7 \ud83d\ude48 N hidden*.\n- **Group filter** beside the status filter (lists your ixBrowser groups).\n- **Hide profiles.** *\ud83d\ude48 Hide / Unhide\u2026* in the toolbar (many at once) or in a profile's \u22ef menu. Hidden profiles\n  leave the grid (see them with the *\ud83d\ude48 Hidden* filter); they are stored in profile_hidden.json. Settings \u2192 *Skip Hidden\n  Profiles in Automation* (off by default) also keeps automation away from them.\n- **\u26a1 Speed Check.** Checks many accounts at once for unread **messages**, **notifications** and **account health**\n  (restricted / verify ID / logged out). Choose 1\u201310 at once, quick-select (all visible, open only, needs attention),\n  live results, Stop button, optional Telegram summary. Read-only: nothing is answered or clicked; messages are only\n  marked read if you tick that box.\n- **Studio icon.** The window, taskbar and the Desktop / Start Menu / pinned-taskbar shortcuts now use the studio's own\n  icon (not the browser's or a generic one). Each update refreshes them once; *Settings \u2192 Updates \u2192 Fix Icons* does it\n  by hand. The studio has its own taskbar identity, so it no longer groups with Python.\n- **Auto-update** (Settings \u2192 Updates). Checks GitHub every 6 h (adjustable) and shows a banner: *What's new /\n  Update now / Later*. Downloads are checked (SHA-256 per file), your data files are never touched, the old version\n  is backed up, and if the new version fails to start it is rolled back automatically. *Roll Back* is one click.\n  Optional: install automatically when idle (30 s countdown), beta channel, token for a private repository.",
+    "min_python": "3.10",
+    "requires": [
+      {
+        "module": "customtkinter",
+        "pip": "customtkinter"
+      },
+      {
+        "module": "PIL",
+        "pip": "pillow"
+      },
+      {
+        "module": "playwright",
+        "pip": "playwright"
+      },
+      {
+        "module": "requests",
+        "pip": "requests"
+      },
+      {
+        "module": "ixbrowser_local_api",
+        "pip": "ixbrowser-local-api"
+      }
+    ],
+    "files": {
+      "CHANGES.md": "447e04442272e6d225ae5551fecbecdee812790a9bac573aa0a770f65a77db83",
+      "account_status.py": "5c06144cddc33e1cc7648c5b381e225abdec95e1bcda781b1c4abd32921ee62c",
+      "app_icon.py": "27b1c1fa40ea6a5b7b815c3b299b09c4aec24d1e933ee5f11f5c010f4f2aaec1",
+      "clean_caches.py": "45fd553a1c78cd46e45074a073babc4d41c79fea52d5d36c69cfa4b18725b640",
+      "fiverr_auto_ix.py": "1487ed4e7b25453396e05d1f9296f175dd6fbdec32a67be0f7f0c05f6c0c4815",
+      "fiverr_ix_app.py": "0562d95f330000f159d334b14a65938443b9614807415a164008cadb7d670d18",
+      "inbox_reader.py": "8576e7af6ca4338f24d1c04a12bcae286314eac0b58a915149efc80a9a64cd40",
+      "ix_bridge.py": "25169ce90c0767dee859efd7f234dfc0f19d8b785e446b2836b1391cef125e50",
+      "setup_ix.bat": "859a7c23717102909502e439a20618afe5149cb07b6274415caaa08771e628eb",
+      "speed_check.py": "9a0078c594d8758160f6fe3e1acbed310814b9dcf7ed2c415693024ca4937278",
+      "uninstall_ix.bat": "8d5c292d69e0220ae3867b49d6a32ae37c8049581615d5b26ce1d65937caf260",
+      "update_ui.py": "2d2b6de3b2d33b4d09d06aa2d6c498453f5861e2100a8984ec60f08c63935a20",
+      "updater.py": "1cde0767d85764534086cf36f34588870ff5ab2fe78c7b8cd1f81613bfdb0e50",
+      "version.py": "bc898f4f8929164f6b1799e0145792fb59d8c807b30bfa1b1451e53eee591baa"
+    },
+    "published_at": "2026-12-16T15:17:16+00:00"
+  }
+}
