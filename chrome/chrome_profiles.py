@@ -524,7 +524,8 @@ def set_account_status(name: str, status: dict | None) -> bool:
             return
         new = dict(old)
         new.update(status)
-        keys = ("restricted", "restricted_reason", "verify_deadline", "verify_status", "logged_out", "signed_out_by_fiverr")
+        keys = ("restricted", "restricted_reason", "verify_deadline", "verify_status", "logged_out", "signed_out_by_fiverr",
+                "initial_verify", "seller_denied", "gig_page_blocked", "flagged", "active_gigs")
         changed["v"] = any(old.get(x) != new.get(x) for x in keys)
         reg[k]["account"] = new
     mutate(_apply)

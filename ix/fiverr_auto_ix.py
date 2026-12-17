@@ -102,6 +102,10 @@ HUMAN_TOUCH_TIMEOUT_SECONDS = 600 # manual-solve wait when fallback == "manual"
 
 SKIP_FLAGGED_LOGGED_OUT = True    # don't re-queue profiles flagged logged-out
 SKIP_HIDDEN = False               # leave profiles hidden in the grid (🙈) out of automation
+# Queue options (Settings -> Queue): which problem profiles automation still runs
+QUEUE_INCLUDE = {"logged_out": False, "human_touch": True, "incomplete": True, "restricted": True, "flagged": True}
+GIGS_TARGET = 4
+GIGS_CHECK_HOURS = 6
 RETRY_FAILED_ONCE = True          # retry launch/network failures at the end of the cycle
 
 ENABLE_NATIVE_NOTIFICATIONS = True
@@ -1757,6 +1761,42 @@ async def _check_account(s: "_Session", force: bool = False):
     if not st.get("verify_status") and prev.get("verify_deadline") == st.get("verify_deadline"):
         st["verify_status"] = prev.get("verify_status")  # keep the last known value
     await asyncio.to_thread(account_status.set_status, s.pid, st)
+
+    # --- ACTIVE gig count (and "not eligible to sell" from the gig page), every few hours
+    if account_status.gigs_due(prev, GIGS_CHECK_HOURS) and s.context is not None:
+        busy_before = inbox_busy(s.pid)
+        mark_inbox_busy(s.pid, True)      # keep the single-tab guard away from the gig tab
+        try:
+            g = await account_status.check_gigs(s.context, st.get("username", ""), st.get("gigs_href", ""))
+        finally:
+            if not busy_before:
+                mark_inbox_busy(s.pid, False)
+        if g:
+            await asyncio.to_thread(account_status.set_status, s.pid, g)
+            st.update(g)
+            n = g.get("active_gigs")
+            if isinstance(n, int):
+                log(f"🎯 [{s.label}] Active gigs: {n}/{GIGS_TARGET}"
+                    + ("" if n >= GIGS_TARGET else f" — {GIGS_TARGET - n} short"))
+    else:
+        for k in ("active_gigs", "gig_page_blocked", "gig_block_text", "gigs_checked_at"):
+            if k in prev:
+                st[k] = prev[k]
+    for icon, what, was, now, detail, urgent in (
+            ("🚷", "NOT ELIGIBLE TO SELL", account_status.not_eligible(prev), account_status.not_eligible(st),
+             st.get("seller_denied_text") or st.get("gig_block_text") or "", True),
+            ("🚩", "FLAGGED", bool(prev.get("flagged")), bool(st.get("flagged")), st.get("flag_text") or "", True),
+            ("📵", "INITIAL VERIFICATION NOT COMPLETE", prev.get("initial_verify") == "incomplete",
+             st.get("initial_verify") == "incomplete", st.get("initial_verify_text") or "", False)):
+        if now and not was:
+            log(f"{icon} [{s.label}] {what}: {detail[:160]}")
+            alert(f"{icon} {what.capitalize()} — {s.name} (ID {s.pid})",
+                  f"{icon} *Fiverr account {what} (ixBrowser)*\n"
+                  f"• Profile: `{s.name}`\n• Profile ID: `{s.pid}`\n"
+                  + (f"• Fiverr says: `{detail[:200]}`" if detail else ""),
+                  desktop_text=f"Profile ID {s.pid}: {detail[:160] or what.lower()}", urgent=urgent)
+        elif was and not now:
+            log(f"✅ [{s.label}] No longer shows: {what.lower()}.")
     if prev.get("verify_status") != st.get("verify_status") and st.get("verify_status") not in (None, "new"):
         log(f"🪪 [{s.label}] ID verification status: {st['verify_status']}")
 
@@ -2434,6 +2474,17 @@ async def run_automation_loop(run_once: bool = False, use_all: bool = False, loc
                         for t in skipped:
                             set_runtime(get_profile_id(t), "logged_out", "flagged - skipped")
                     targets = [t for t in targets if t not in skipped]
+                excluded = {}
+                for t in targets:
+                    tid = get_profile_id(t)
+                    cat = account_status.queue_category(account_status.get_status(tid),
+                                                        flags.get(str(tid), {}).get("state", ""))
+                    if cat and cat != "logged_out" and not QUEUE_INCLUDE.get(cat, True):
+                        excluded.setdefault(cat, []).append(t)
+                for cat, ts in excluded.items():
+                    log(f"⏭️ Not queued ({account_status.QUEUE_LABELS[cat]}; Settings → Queue): "
+                        + ", ".join(plabel(get_profile_name(t), get_profile_id(t)) for t in ts))
+                    targets = [t for t in targets if t not in ts]
                 if SKIP_HIDDEN:
                     hidden_ids = load_hidden_ids()
                     hid = [t for t in targets if get_profile_id(t) in hidden_ids]

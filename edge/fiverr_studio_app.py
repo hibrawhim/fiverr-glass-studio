@@ -248,6 +248,12 @@ DEFAULT_CONFIG = {
     "grid_filter": "All (except hidden)",
     "skip_hidden_in_automation": False,
     "speed_check_cats": ["messages", "notifications", "account"],
+    "queue_include_human_touch": True,
+    "queue_include_incomplete": True,
+    "queue_include_restricted": True,
+    "queue_include_flagged": True,
+    "gigs_target": 4,
+    "gigs_check_hours": 6,
     "speed_check_at_once": 4,
     "speed_check_mark_empty": False,
     "speed_check_telegram": True,
@@ -258,9 +264,25 @@ DEFAULT_CONFIG = {
     "update_token": "",
 }
 
+def _open_folder(path) -> None:
+    try:
+        if sys.platform == "win32":
+            os.startfile(str(path))  # noqa
+    except Exception:
+        pass
+
+
+def self_problem(acct: dict) -> bool:
+    """Not eligible to sell / flagged / initial verification incomplete (v4.2.1 checks)."""
+    acct = acct or {}
+    return bool(acct.get("seller_denied") or acct.get("gig_page_blocked") or acct.get("flagged")
+                or acct.get("initial_verify") == "incomplete")
+
+
 GRID_FILTERS = [
     "All (except hidden)", "🟢 Open", "○ Closed", "⚡ Automode ON", "⚪ Automode OFF",
-    "⚠ Needs attention", "🚫 Logged out", "🖐 Human touch", "⛔ Restricted", "🪪 Verify ID",
+    "⚠ Needs attention", "🚫 Logged out", "🖐 Human touch", "⛔ Restricted", "🚷 Not eligible to sell",
+    "🚩 Flagged", "📵 Initial verification incomplete", "🪪 Verify ID", "🎯 Under 4 active gigs",
     "✅ Account OK", "🔍 Not checked yet", "🙈 Hidden", "👁 All incl. hidden",
 ]
 
@@ -525,9 +547,15 @@ class FluidProfileGridCanvas(ctk.CTkFrame):
 
         self.canvas.create_text(
             mx1 + 10, my1 + 15,
-            text=f"🧩 Extensions: {info['ext_count']}     🕒 Last: {info['last_used']}",
+            text=f"🧩 Ext: {info['ext_count']}   🕒 {str(info['last_used'])[5:] if str(info['last_used'])[:1].isdigit() else info['last_used']}",
             fill=THEME["text_dim"], font=("Segoe UI", 9), anchor="w"
         )
+        gn = (info.get("account") or {}).get("active_gigs")
+        if isinstance(gn, int):
+            gt = int(info.get("gigs_target") or 4)
+            g_col = "#34d399" if gn >= gt else ("#fbbf24" if gn > 0 else "#f87171")
+            self.canvas.create_text(mx2 - 10, my1 + 15, text=f"🎯 Gigs {gn}/{gt}", fill=g_col,
+                                    font=("Segoe UI", 9, "bold"), anchor="e")
         self.canvas.create_text(
             mx1 + 10, my1 + 36,
             text=f"🏷️ Notes: {info['notes_val'][:34]}",
@@ -1274,6 +1302,13 @@ class FiverrGlassStudio(ctk.CTk):
             return "⚠ Fiverr ended this login — log in to see why", THEME["danger"], True
         if acct.get("restricted"):
             return "⛔ Restricted: " + (acct.get("restricted_reason") or "see Fiverr"), THEME["danger"], True
+        if acct.get("seller_denied") or acct.get("gig_page_blocked"):
+            return ("🚷 Not eligible to sell: " + (acct.get("seller_denied_text") or acct.get("gig_block_text")
+                                                   or "gig page refused")), THEME["danger"], True
+        if acct.get("flagged"):
+            return "🚩 Flagged: " + (acct.get("flag_text") or "see Fiverr"), "#f97316", True
+        if acct.get("initial_verify") == "incomplete":
+            return "📵 Initial verification NOT complete", THEME["warning"], True
         dl = acct.get("verify_deadline")
         if dl and HAS_ACCOUNT_STATUS:
             n = account_status.days_left(dl)
@@ -1319,6 +1354,7 @@ class FiverrGlassStudio(ctk.CTk):
                 "port": pdata.get("port", "N/A"),
                 "target_tag": target_tag,
                 "hidden": edge_profiles.is_hidden(pdata),
+                "gigs_target": int(self.settings.get("gigs_target", 4) or 4),
             }
         return snapshot
 
@@ -1375,15 +1411,24 @@ class FiverrGlassStudio(ctk.CTk):
             return flag == "human_touch"
         if filt == "⛔ Restricted":
             return bool(acct.get("restricted"))
+        if filt == "🚷 Not eligible to sell":
+            return bool(acct.get("seller_denied") or acct.get("gig_page_blocked"))
+        if filt == "🚩 Flagged":
+            return bool(acct.get("flagged"))
+        if filt == "📵 Initial verification incomplete":
+            return acct.get("initial_verify") == "incomplete"
+        if filt == "🎯 Under 4 active gigs":
+            n = acct.get("active_gigs")
+            return isinstance(n, int) and n < int(info.get("gigs_target") or 4)
         if filt == "🪪 Verify ID":
             return bool(acct.get("verify_deadline")) and not acct.get("restricted")
         if filt == "✅ Account OK":
             return bool(acct.get("checked_at")) and not (acct.get("restricted") or acct.get("verify_deadline")
-                                                         or flag == "logged_out")
+                                                         or flag == "logged_out" or self_problem(acct))
         if filt == "🔍 Not checked yet":
             return not acct.get("checked_at")
         if filt == "⚠ Needs attention":
-            return bool(flag or acct.get("restricted") or acct.get("verify_deadline"))
+            return bool(flag or acct.get("restricted") or acct.get("verify_deadline") or self_problem(acct))
         return True
 
     @staticmethod
@@ -1394,6 +1439,8 @@ class FiverrGlassStudio(ctk.CTk):
             (info.get("engine_line") or ("", ""))[0].lower(), info.get("flag", "").replace("_", " "),
             "hidden" if info.get("hidden") else "", "running open" if info["is_running"] else "stopped closed",
             "automode tagged" if info["is_tagged"] else "untagged",
+            "flagged" if (info.get("account") or {}).get("flagged") else "",
+            "gigs " + str((info.get("account") or {}).get("active_gigs", "")),
         ])
         for word in query.split():
             w_id = word.lstrip("#")
@@ -1471,9 +1518,13 @@ class FiverrGlassStudio(ctk.CTk):
         ht_count = sum(1 for v in snapshot.values() if v["flag"] == "human_touch")
         rs_count = sum(1 for v in snapshot.values() if v["account"].get("restricted"))
         vf_count = sum(1 for v in snapshot.values() if v["account"].get("verify_deadline") and not v["account"].get("restricted"))
+        ne_count = sum(1 for v in snapshot.values() if v["account"].get("seller_denied") or v["account"].get("gig_page_blocked"))
+        fl_count = sum(1 for v in snapshot.values() if v["account"].get("flagged"))
+        iv_count = sum(1 for v in snapshot.values() if v["account"].get("initial_verify") == "incomplete")
         summary_text = (
             f"Profiles: {len(snapshot)}  |  🟢 Running: {running_count}  |  ⚡ Automode: {tagged_count}  |  "
             f"🚫 Logged out: {lo_count}  |  🖐 Human touch: {ht_count}  |  ⛔ Restricted: {rs_count}  |  🪪 Verify ID: {vf_count}"
+            + (f"  |  🚷 {ne_count}  🚩 {fl_count}  📵 {iv_count}" if (ne_count or fl_count or iv_count) else "")
         )
         if self.lbl_summary.cget("text") != summary_text:
             self.lbl_summary.configure(text=summary_text)
@@ -1614,18 +1665,34 @@ class FiverrGlassStudio(ctk.CTk):
             ("Block Heavy Media/Fonts to Save RAM", self.var_block_heavy),
             ("Run Single Cycle Only (--once)", self.var_run_once),
             ("Process ALL Profiles Regardless of Tag (--all)", self.var_use_all),
-            ("Skip Profiles Flagged as Logged Out", self.var_skip_lo),
             ("Close Each Profile When Its Session Ends", self.var_close_after),
             ("Auto-Clean Caches of Closed Profiles Between Cycles", self.var_auto_clean),
             ("Send Message & Notification Content in Unread Alerts", self.var_inbox_details),
             ("Mark EMPTY Unread Messages as Read (blocked spam)", self.var_mark_empty),
-            ("Check Accounts: Restricted & ID-Verification Deadline", self.var_account_checks),
+            ("Check Accounts: Restricted, Verify ID, Flagged, Initial Verification, Active Gigs", self.var_account_checks),
             ("Skip Hidden (🙈) Profiles in Automation", self.var_skip_hidden),
         ]:
             ctk.CTkSwitch(
                 right, text=text, variable=var,
                 progress_color=THEME["accent_primary"], text_color=THEME["text_main"]
             ).pack(anchor="w", padx=18, pady=4)
+
+        ctk.CTkLabel(right, text="Queue — include these profiles in automation:", text_color=THEME["text_main"],
+                     font=ctk.CTkFont(size=13, weight="bold")).pack(anchor="w", padx=18, pady=(12, 2))
+        self.var_queue = {}
+        for cat, text in [
+            ("logged_out", "🚫 Logged out (flagged)"),
+            ("human_touch", "🖐 Human touch (last seen)"),
+            ("incomplete", "📵 Incomplete account (no initial verification)"),
+            ("restricted", "⛔ Inactive / restricted / 🚷 not eligible to sell"),
+            ("flagged", "🚩 Flagged"),
+        ]:
+            self.var_queue[cat] = tk.BooleanVar()
+            ctk.CTkSwitch(right, text=text, variable=self.var_queue[cat],
+                          progress_color=THEME["accent_primary"], text_color=THEME["text_main"]
+                          ).pack(anchor="w", padx=30, pady=3)
+        ctk.CTkLabel(right, text="Off = left out of the queue (the log says why). Problems are found by the account check.",
+                     text_color=THEME["text_dim"], font=ctk.CTkFont(size=11)).pack(anchor="w", padx=30, pady=(0, 4))
 
         ctk.CTkButton(
             right, text=f"💾 Save & Apply to {CONFIG_FILE.name}",
@@ -1669,6 +1736,9 @@ class FiverrGlassStudio(ctk.CTk):
         self.var_run_once.set(bool(s.get("run_once", False)))
         self.var_use_all.set(bool(s.get("use_all_profiles", False)))
         self.var_skip_lo.set(bool(s.get("skip_logged_out", True)))
+        self.var_queue["logged_out"].set(bool(s.get("queue_include_logged_out", not s.get("skip_logged_out", True))))
+        for cat in ("human_touch", "incomplete", "restricted", "flagged"):
+            self.var_queue[cat].set(bool(s.get(f"queue_include_{cat}", True)))
         self.var_close_after.set(bool(s.get("close_after_session", True)))
         self.var_auto_clean.set(bool(s.get("auto_clean_caches", False)))
         self.var_inbox_details.set(bool(s.get("inbox_details_on_unread", True)))
@@ -1719,7 +1789,8 @@ class FiverrGlassStudio(ctk.CTk):
                 "block_heavy": bool(self.var_block_heavy.get()),
                 "run_once": bool(self.var_run_once.get()),
                 "use_all_profiles": bool(self.var_use_all.get()),
-                "skip_logged_out": bool(self.var_skip_lo.get()),
+                "skip_logged_out": not bool(self.var_queue["logged_out"].get()),
+                **{f"queue_include_{c}": bool(v.get()) for c, v in self.var_queue.items()},
                 "close_after_session": bool(self.var_close_after.get()),
                 "auto_clean_caches": bool(self.var_auto_clean.get()),
                 "inbox_details_on_unread": bool(self.var_inbox_details.get()),
@@ -2194,6 +2265,38 @@ class FiverrGlassStudio(ctk.CTk):
 
         threading.Thread(target=_work, daemon=True).start()
 
+    def action_capture_account(self, name: str):
+        """Save what the studio sees on this account (dashboard + gig page, text and screenshots) into
+        runs/captures/, so the account checks can be tuned. E-mails / phone numbers are masked in the
+        .json (not in the screenshots)."""
+        if not HAS_ACCOUNT_STATUS:
+            messagebox.showerror("Module Missing", "account_status.py must be in the same folder as the Studio.")
+            return
+        entry = edge_profiles.load().get(name, {})
+        label = edge_profiles.profile_label(name, entry)
+        out_dir = APP_DIR / "runs" / "captures"
+        self.gui_log(f"📸 Capturing {label} (opens it minimized if closed)…")
+
+        def _work():
+            try:
+                st = asyncio.run(account_status.check_profile(name, log=self.gui_log, capture_dir=out_dir))
+                folder = st.get("capture_folder")
+                if folder:
+                    self.gui_log(f"📸 [{label}] Saved: {folder}")
+                    self.after(0, lambda: (messagebox.showinfo(
+                        "Capture saved",
+                        f"Saved in:\n{folder}\n\nZip the folder and send it to tune the account checks.\n"
+                        "The screenshots may show personal details; the .json has e-mails and numbers masked."),
+                        _open_folder(folder)))
+                else:
+                    self.gui_log(f"⚠️ [{label}] No capture made (logged out?): {account_status.summary(st)}")
+            except Exception as exc:
+                log_boot(traceback.format_exc())
+                self.gui_log(f"⚠️ [{label}] Capture failed: {exc}")
+            self.after(0, lambda: self.refresh_profile_grid(force_redraw=True))
+
+        threading.Thread(target=_work, daemon=True).start()
+
     def action_mark_empty_now(self, name: str):
         """Mark this profile's EMPTY unread conversations (blocked spam) as read now."""
         if not HAS_INBOX_READER:
@@ -2475,6 +2578,10 @@ class FiverrGlassStudio(ctk.CTk):
             win.destroy()
             self.open_speed_check(preselect=[name])
 
+        def _capture():
+            win.destroy()
+            self.action_capture_account(name)
+
         def _toggle_hidden():
             win.destroy()
             now_hidden = not edge_profiles.is_hidden(edge_profiles.load().get(name, {}))
@@ -2490,12 +2597,19 @@ class FiverrGlassStudio(ctk.CTk):
         if ENGINE.is_held(name):
             buttons.append(("🗕 Minimize & Let Automation Manage It", "#1e293b", _release))
         acct_now = edge_profiles.get_account_status(entry_now)
-        if acct_now.get("restricted") or acct_now.get("verify_deadline") or acct_now.get("signed_out_by_fiverr"):
+        if (acct_now.get("restricted") or acct_now.get("verify_deadline") or acct_now.get("signed_out_by_fiverr")
+                or self_problem(acct_now) or isinstance(acct_now.get("active_gigs"), int)):
             text, col, _ = self._account_line(acct_now, edge_profiles.get_flag(entry_now))
             ctk.CTkLabel(card, text=text, text_color=col, wraplength=380, justify="center",
                          font=ctk.CTkFont(size=12, weight="bold")).pack(pady=(0, 6))
+            if isinstance(acct_now.get("active_gigs"), int):
+                gt = int(self.settings.get("gigs_target", 4) or 4)
+                ctk.CTkLabel(card, text=f"🎯 Active gigs: {acct_now['active_gigs']}/{gt}",
+                             text_color="#34d399" if acct_now["active_gigs"] >= gt else THEME["warning"],
+                             font=ctk.CTkFont(size=12, weight="bold")).pack(pady=(0, 6))
         buttons.append(("⚡ Speed Check (messages, notifications, account)", "#a16207", _speed))
-        buttons.append(("🔍 Check Account Status Now", "#0f766e", _check_account))
+        buttons.append(("🔍 Check Account Status Now (incl. active gigs)", "#0f766e", _check_account))
+        buttons.append(("📸 Capture Pages for Tuning (send to support)", "#334155", _capture))
         buttons.append(("📨 Send Unread Content Now", "#164e63", _read_inbox))
         buttons.append(("🧹 Mark Empty (Spam) Unread as Read Now", "#164e63", _mark_empty))
         buttons.append(("📦 Export This Profile (with login)…", "#3730a3", _export))

@@ -3,7 +3,7 @@
 Edit VERSION here (and add a CHANGES.md entry) before publishing a new release.
 """
 STUDIO_ID = "chrome"
-VERSION = "4.2.0"
+VERSION = "4.2.1"
 APP_NAME = "Fiverr Glass Studio (Chrome)"
 ENTRY_SCRIPT = "fiverr_studio_app.py"
 LAUNCHER_VBS = "launch_chrome_silent.vbs"

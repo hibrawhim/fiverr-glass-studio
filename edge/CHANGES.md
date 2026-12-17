@@ -1,5 +1,30 @@
 # Fiverr Glass Studio (Edge) — what changed
 
+## v4.2.1 — account checks: initial verification, not eligible to sell, flagged, active gigs, queue options
+
+No new files or packages.
+
+- **📵 Initial (phone) verification.** The account check now tells if an account finished Fiverr's first
+  verification: a *Complete verification* button on the dashboard (not the ID-deadline banner's link) means
+  **not complete**; message threads on the dashboard mean **complete**.
+- **🚷 Not eligible to sell.** Found from Fiverr's banner on the dashboard, or when the gig page is refused /
+  redirected.
+- **🚩 Flagged.** Ordinary flags and warnings (account flagged, unusual activity, a warning, account under
+  review) are now shown even when the account is not restricted and has no verification deadline. General tips
+  such as *"…may result in…"* are ignored.
+- **🎯 Active gigs.** The seller's gig page is read (in a background tab) and each card shows **Gigs 3/4** in the
+  top-right of its info box: green at 4 or more, amber 1–3, red 0. Checked on launch, then every 6 hours, and by
+  *Check Account Status Now*.
+- New **filters**: 🚷 Not eligible to sell, 🚩 Flagged, 📵 Initial verification incomplete, 🎯 Under 4 active gigs;
+  *Needs attention* includes them. Desktop + Telegram alerts when an account becomes one of these.
+- **⚡ Speed Check** shows the new states, and has a new **🎯 Active gigs & eligibility to sell** option.
+- **Settings → Queue — include these profiles in automation:** Logged out, Human touch, Incomplete account (no
+  initial verification), Inactive / restricted / not eligible to sell, Flagged. Off = left out of the queue, and
+  the log says why. Defaults keep the old behaviour (only logged-out profiles are left out).
+- **📸 Capture Pages for Tuning** (⋯ menu): saves the dashboard and gig page (text, links, page data and
+  screenshots) to `runs/captures/`, so the checks can be matched to Fiverr's exact wording. E-mails and phone
+  numbers are masked in the .json; the screenshots are not masked.
+
 ## v4.2.0 — filters, hidden profiles, Speed Check, studio icon, auto-update
 
 New files: **`speed_check.py`, `version.py`, `app_icon.py`, `updater.py`, `update_ui.py`** (keep them with the others).

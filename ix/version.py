@@ -3,7 +3,7 @@
 Edit VERSION here (and add a CHANGES.md entry) before publishing a new release.
 """
 STUDIO_ID = "ix"
-VERSION = "2.4.0"
+VERSION = "2.4.1"
 APP_NAME = "Fiverr Glass Studio (ixBrowser)"
 ENTRY_SCRIPT = "fiverr_ix_app.py"
 LAUNCHER_VBS = "launch_ix_silent.vbs"

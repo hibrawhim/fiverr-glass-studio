@@ -454,7 +454,13 @@ class StudioEngine:
         if isinstance(urls, str):
             urls = [u.strip() for u in re.split(r"[,\s]+", urls) if u.strip()]
         self.escape_urls = [u for u in urls if u.startswith("http")] or list(DEFAULT_ESCAPE_URLS)
-        self.skip_logged_out = bool(s.get("skip_logged_out", True))
+        # Queue options: which problem profiles automation still runs (Settings -> Queue)
+        self.queue_include = {c: bool(s.get(f"queue_include_{c}", True))
+                              for c in ("human_touch", "incomplete", "restricted", "flagged")}
+        self.queue_include["logged_out"] = bool(s.get("queue_include_logged_out", not s.get("skip_logged_out", True)))
+        self.skip_logged_out = not self.queue_include["logged_out"]
+        self.gigs_target = max(1, int(s.get("gigs_target", account_status.GIGS_TARGET) or account_status.GIGS_TARGET))
+        self.gigs_check_hours = max(1.0, float(s.get("gigs_check_hours", account_status.GIGS_CHECK_HOURS) or 6))
         self.close_after_session = bool(s.get("close_after_session", True))
         self.cycle_delay = _int("cycle_delay", 30, 0)
         self.run_once = bool(s.get("run_once", False))
@@ -526,6 +532,9 @@ class StudioEngine:
             return False, f"no '{self.target_tag}' tag"
         if self.skip_logged_out and chrome_profiles.get_flag(entry) == "logged_out":
             return False, "flagged LOGGED OUT (clear the flag after logging back in)"
+        cat = account_status.queue_category(chrome_profiles.get_account_status(entry), chrome_profiles.get_flag(entry))
+        if cat and not getattr(self, "queue_include", {}).get(cat, True):
+            return False, f"{account_status.QUEUE_LABELS[cat]} (Settings → Queue: not included)"
         if getattr(self, "skip_hidden", False) and chrome_profiles.is_hidden(entry):
             return False, "hidden (setting: Skip Hidden Profiles in Automation)"
         return True, ""
@@ -1461,6 +1470,28 @@ class StudioEngine:
             st["verify_status"] = prev.get("verify_status")  # keep the last known value
         await asyncio.to_thread(chrome_profiles.set_account_status, s.name, st)
 
+        # --- ACTIVE gig count (and "not eligible to sell" from the gig page), every few hours
+        if account_status.gigs_due(prev, self.gigs_check_hours) and s.context is not None:
+            reading_before = s.name in self.inbox_reading
+            self.inbox_reading.add(s.name)        # keep the single-tab guard away from the gig tab
+            try:
+                g = await account_status.check_gigs(s.context, st.get("username", ""), st.get("gigs_href", ""))
+            finally:
+                if not reading_before:
+                    self.inbox_reading.discard(s.name)
+            if g:
+                await asyncio.to_thread(chrome_profiles.set_account_status, s.name, g)
+                st.update(g)
+                n = g.get("active_gigs")
+                if isinstance(n, int):
+                    self.log(f"🎯 [{s.label}] Active gigs: {n}/{self.gigs_target}"
+                             + ("" if n >= self.gigs_target else f" — {self.gigs_target - n} short"))
+        else:
+            for k in ("active_gigs", "gig_page_blocked", "gig_block_text", "gigs_checked_at"):
+                if k in prev:
+                    st[k] = prev[k]
+        await self._new_state_alerts(s, prev, st)
+
         # --- restricted
         if st["restricted"] and not prev.get("restricted"):
             self.log(f"⛔ [{s.label}] ACCOUNT RESTRICTED: {st['restricted_reason']}")
@@ -1498,6 +1529,28 @@ class StudioEngine:
                 )
         elif prev.get("verify_deadline") and not st["restricted"]:
             self.log(f"✅ [{s.label}] The ID-verification banner is gone (verified or no longer required).")
+
+    async def _new_state_alerts(self, s: _Session, prev: dict, st: dict):
+        """Alert once when an account becomes not-eligible-to-sell, flagged, or shows the
+        initial-verification button; log when it clears."""
+        checks = (
+            ("🚷", "NOT ELIGIBLE TO SELL", account_status.not_eligible(prev), account_status.not_eligible(st),
+             st.get("seller_denied_text") or st.get("gig_block_text") or "", True),
+            ("🚩", "FLAGGED", bool(prev.get("flagged")), bool(st.get("flagged")), st.get("flag_text") or "", True),
+            ("📵", "INITIAL VERIFICATION NOT COMPLETE", prev.get("initial_verify") == "incomplete",
+             st.get("initial_verify") == "incomplete", st.get("initial_verify_text") or "", False),
+        )
+        for icon, what, was, now, detail, urgent in checks:
+            if now and not was:
+                self.log(f"{icon} [{s.label}] {what}: {detail[:160]}")
+                self.health_alert(
+                    f"{icon} {what.capitalize()} — {s.label}", f"{s.label}: {detail[:160]}", urgent=urgent,
+                    tg_text=(f"{icon} *Fiverr account {what} (Chrome)*\n"
+                             f"• Profile: `{s.label}`\n"
+                             + (f"• Fiverr says: `{detail[:200]}`" if detail else "")),
+                )
+            elif was and not now:
+                self.log(f"✅ [{s.label}] No longer shows: {what.lower()}.")
 
     async def _unread_fetch(self, s: _Session, mark_empty: bool) -> dict | None:
         """

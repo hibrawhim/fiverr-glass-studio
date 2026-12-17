@@ -3,7 +3,7 @@
 Edit VERSION here (and add a CHANGES.md entry) before publishing a new release.
 """
 STUDIO_ID = "edge"
-VERSION = "4.2.0"
+VERSION = "4.2.1"
 APP_NAME = "Fiverr Glass Studio (Edge)"
 ENTRY_SCRIPT = "fiverr_studio_app.py"
 LAUNCHER_VBS = "launch_silent.vbs"
