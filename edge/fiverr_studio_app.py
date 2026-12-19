@@ -15,6 +15,7 @@ Files that must sit together in one folder:
   updater.py             - checks GitHub for a newer version, installs it safely, rolls back
   update_ui.py           - update banner + Updates section in Settings
   app_icon.py            - the studio's own icon (window, taskbar, shortcuts)
+  setup_and_install.bat  - one-time setup: Python, libraries, launcher, shortcuts (run once)
   uninstall.bat          - removes shortcuts/settings; asks before deleting profile data
 
 This build:

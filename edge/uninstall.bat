@@ -62,7 +62,7 @@ echo [2/6] Removing shortcuts...
 rem ---------------------------------------------------------------- 3. settings/logs
 echo.
 echo [3/6] Removing settings, alert history and logs...
-for %%F in (config.json alert_state.json alert_state.tmp profiles.backup.json profiles.backup.json.bak profiles.backup.tmp profiles.backup.bak edge_launch_debug.log launch_silent.vbs) do if exist "%APP_DIR%\%%F" del /f /q "%APP_DIR%\%%F" && echo       removed %%F
+for %%F in (config.json alert_state.json alert_state.tmp profiles.backup.json profiles.backup.json.bak profiles.backup.tmp profiles.backup.bak edge_launch_debug.log launch_silent.vbs .setup_edge_complete) do if exist "%APP_DIR%\%%F" del /f /q "%APP_DIR%\%%F" && echo       removed %%F
 for %%F in ("%APP_DIR%\edge_stdio_*.log") do del /f /q "%%~fF" && echo       removed %%~nxF
 if exist "%APP_DIR%\runs\inbox" rmdir /s /q "%APP_DIR%\runs\inbox" && echo       removed runs\inbox
 if exist "%APP_DIR%\runs" rmdir "%APP_DIR%\runs" 2>nul
@@ -128,7 +128,7 @@ echo       (only the Studio's own files; anything else in the folder is kept)
 choice /C YN /N /M "      Delete the program files too? [Y/N] "
 if errorlevel 2 goto :done_keep_files
 
-for %%F in (fiverr_studio_app.py studio_engine.py edge_profiles.py clean_caches.py inbox_reader.py profile_transfer.py account_status.py speed_check.py version.py app_icon.py updater.py update_ui.py CHANGES.md) do if exist "%APP_DIR%\%%F" del /f /q "%APP_DIR%\%%F" && echo       removed %%F
+for %%F in (fiverr_studio_app.py studio_engine.py edge_profiles.py clean_caches.py inbox_reader.py profile_transfer.py account_status.py speed_check.py version.py app_icon.py updater.py update_ui.py setup_and_install.bat CHANGES.md) do if exist "%APP_DIR%\%%F" del /f /q "%APP_DIR%\%%F" && echo       removed %%F
 call :summary
 echo       Removing uninstall.bat and the folder if it is now empty...
 echo.

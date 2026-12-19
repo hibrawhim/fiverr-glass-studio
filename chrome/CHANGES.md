@@ -1,9 +1,14 @@
 # Fiverr Glass Studio (Chrome) — what changed
 
-**Files in v4.2.1** (keep them together in one folder; run `setup_and_install.bat` once, then use the shortcut
+**Files in v4.2.2** (keep them together in one folder; run `setup_and_install.bat` once, then use the shortcut
 or run `fiverr_studio_app.py`):
 `fiverr_studio_app.py`, `studio_engine.py`, `chrome_profiles.py`, `inbox_reader.py`, `account_status.py`,
 `profile_transfer.py`, `clean_caches.py`, `speed_check.py`, `version.py`, `app_icon.py`, `updater.py`, `update_ui.py`, `setup_and_install.bat`, `uninstall.bat`, `CHANGES.md`.
+
+## v4.2.2 — setup file fix
+
+- `setup_and_install.bat` now uses Windows line endings throughout (one line had been saved differently, which
+  some Windows versions read badly).
 
 ## v4.2.1 — account checks: initial verification, not eligible to sell, flagged, active gigs, queue options
 

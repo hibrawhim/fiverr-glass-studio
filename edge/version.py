@@ -3,7 +3,7 @@
 Edit VERSION here (and add a CHANGES.md entry) before publishing a new release.
 """
 STUDIO_ID = "edge"
-VERSION = "4.2.1"
+VERSION = "4.2.2"
 APP_NAME = "Fiverr Glass Studio (Edge)"
 ENTRY_SCRIPT = "fiverr_studio_app.py"
 LAUNCHER_VBS = "launch_silent.vbs"
@@ -23,5 +23,5 @@ UPDATE_BRANCH = "main"
 # Files and folders that hold YOUR data. The updater never writes, replaces or deletes these.
 DATA_FILES = [
     "config.json", "alert_state.json", "profiles.json", "profiles.backup.json", "profile_meta.json",
-    "update_state.json", "launch_silent.vbs", "*.log", "*.bak", "*.bak2", "*.tmp", "runs/",
+    "update_state.json", "launch_silent.vbs", ".setup_edge_complete", "*.log", "*.bak", "*.bak2", "*.tmp", "runs/",
 ]

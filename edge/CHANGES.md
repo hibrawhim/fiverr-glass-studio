@@ -1,5 +1,12 @@
 # Fiverr Glass Studio (Edge) — what changed
 
+## v4.2.2 — one-time setup file
+
+New file: **`setup_and_install.bat`** — run it once on a new PC (double-click). It finds or installs Python 3.12,
+installs the libraries (CustomTkinter, Playwright, Requests, Winotify, Pillow, cryptography), creates the
+windowless launcher `launch_silent.vbs`, the Desktop and Start Menu shortcuts with the studio icon, and starts
+the studio. Run it again later and it simply launches the studio. The uninstaller removes it too.
+
 ## v4.2.1 — account checks: initial verification, not eligible to sell, flagged, active gigs, queue options
 
 No new files or packages.
