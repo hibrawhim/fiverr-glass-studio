@@ -1,10 +1,10 @@
 {
   "edge": {
-    "version": "4.2.1",
-    "tag": "edge-v4.2.1",
-    "zip": "https://github.com/hibrawhim/fiverr-glass-studio/releases/download/edge-v4.2.1/edge-4.2.1.zip",
-    "sha256": "68d10b016102e5592b971e7f079f367d10df89e972edef4c10d744aa2ca661b3",
-    "notes": "## v4.2.1 \u2014 account checks: initial verification, not eligible to sell, flagged, active gigs, queue options\n\nNo new files or packages.\n\n- **\ud83d\udcf5 Initial (phone) verification.** The account check now tells if an account finished Fiverr's first\n  verification: a *Complete verification* button on the dashboard (not the ID-deadline banner's link) means\n  **not complete**; message threads on the dashboard mean **complete**.\n- **\ud83d\udeb7 Not eligible to sell.** Found from Fiverr's banner on the dashboard, or when the gig page is refused /\n  redirected.\n- **\ud83d\udea9 Flagged.** Ordinary flags and warnings (account flagged, unusual activity, a warning, account under\n  review) are now shown even when the account is not restricted and has no verification deadline. General tips\n  such as *\"\u2026may result in\u2026\"* are ignored.\n- **\ud83c\udfaf Active gigs.** The seller's gig page is read (in a background tab) and each card shows **Gigs 3/4** in the\n  top-right of its info box: green at 4 or more, amber 1\u20133, red 0. Checked on launch, then every 6 hours, and by\n  *Check Account Status Now*.\n- New **filters**: \ud83d\udeb7 Not eligible to sell, \ud83d\udea9 Flagged, \ud83d\udcf5 Initial verification incomplete, \ud83c\udfaf Under 4 active gigs;\n  *Needs attention* includes them. Desktop + Telegram alerts when an account becomes one of these.\n- **\u26a1 Speed Check** shows the new states, and has a new **\ud83c\udfaf Active gigs & eligibility to sell** option.\n- **Settings \u2192 Queue \u2014 include these profiles in automation:** Logged out, Human touch, Incomplete account (no\n  initial verification), Inactive / restricted / not eligible to sell, Flagged. Off = left out of the queue, and\n  the log says why. Defaults keep the old behaviour (only logged-out profiles are left out).\n- **\ud83d\udcf8 Capture Pages for Tuning** (\u22ef menu): saves the dashboard and gig page (text, links, page data and\n  screenshots) to `runs/captures/`, so the checks can be matched to Fiverr's exact wording. E-mails and phone\n  numbers are masked in the .json; the screenshots are not masked.",
+    "version": "4.2.2",
+    "tag": "edge-v4.2.2",
+    "zip": "https://github.com/hibrawhim/fiverr-glass-studio/releases/download/edge-v4.2.2/edge-4.2.2.zip",
+    "sha256": "92cea9c71353d4f29de00211b7fc4a1f1217c94177d3694625806ec37755d7a5",
+    "notes": "## v4.2.2 \u2014 one-time setup file\n\nNew file: **`setup_and_install.bat`** \u2014 run it once on a new PC (double-click). It finds or installs Python 3.12,\ninstalls the libraries (CustomTkinter, Playwright, Requests, Winotify, Pillow, cryptography), creates the\nwindowless launcher `launch_silent.vbs`, the Desktop and Start Menu shortcuts with the studio icon, and starts\nthe studio. Run it again later and it simply launches the studio. The uninstaller removes it too.",
     "min_python": "3.10",
     "requires": [
       {
@@ -29,29 +29,30 @@
       }
     ],
     "files": {
-      "CHANGES.md": "abd8ea94b8d36678e87a7d165d1bcde637a09829c0795ebce3a570b7dba4686a",
+      "CHANGES.md": "0055248c09d6172071286b201f9d483983cfc1553c340395f3318785be1ffe4e",
       "account_status.py": "5082c0d125b7a5e8c5d600acfdba23b7667be07668424912360c281642c752f3",
       "app_icon.py": "27b1c1fa40ea6a5b7b815c3b299b09c4aec24d1e933ee5f11f5c010f4f2aaec1",
       "clean_caches.py": "5b18e0d3542c0ce43253aaa3f20dc10e76e8a654ba3b9fb258038fbe31a3ea05",
       "edge_profiles.py": "a6d7eb3d1969575d5c0b0353cbabdf5e8b75608dcedeed5af491cac2fb1bbc6a",
-      "fiverr_studio_app.py": "3370a20f08e927ac9b601202655a72fbd1b11ae715fe24ca9f69c2a800aa760a",
+      "fiverr_studio_app.py": "9faf604a5f77aa710da514a71da8a7ed896058d2b006feb78d39b1a61c02a5c6",
       "inbox_reader.py": "cfef20f239110438e57c544724bfc94db74fba708d2a7f172d2598d73d5c63f1",
       "profile_transfer.py": "f4aae613ec01fe61fdb106b3aff08c828e9ca7099fe10ccac29447064e07258b",
+      "setup_and_install.bat": "e7136d711e3306430e2784a12bb1a4a987cb0533fefc631ebe9ae4f8a8b2a696",
       "speed_check.py": "59c17ae506cd7c0e77b519d1b3a6c96fae1c818289366520dad99436fdf140b6",
       "studio_engine.py": "3c7db243fba12a9fccd7823bf7c6c5a0e179c7fd9566b8451686f78cb28b4dc2",
-      "uninstall.bat": "41814f7fd54fdf5621347fbb6612216b5f3ccce4a1f24d223fe9be6a26077f2f",
+      "uninstall.bat": "71059d1ca66ac8ff4917999327bafc25d85b192f1ef1425a4bbdfe3f767c988b",
       "update_ui.py": "2d2b6de3b2d33b4d09d06aa2d6c498453f5861e2100a8984ec60f08c63935a20",
       "updater.py": "1cde0767d85764534086cf36f34588870ff5ab2fe78c7b8cd1f81613bfdb0e50",
-      "version.py": "72e8ef04741f7d9f9051b6b480f0cd9ee9d1a5642a2f138a2cbc2cdf1bd17adb"
+      "version.py": "9c341fc5a5b7b576e4531898aecdfef731194e97d1fde5dc5b0342aaef1f505b"
     },
-    "published_at": "2026-12-17T20:12:17+00:00"
+    "published_at": "2026-12-19T03:06:50+00:00"
   },
   "chrome": {
-    "version": "4.2.1",
-    "tag": "chrome-v4.2.1",
-    "zip": "https://github.com/hibrawhim/fiverr-glass-studio/releases/download/chrome-v4.2.1/chrome-4.2.1.zip",
-    "sha256": "8882a0d0581e5cdd0456c26742f88361294ad32f94aed14a300eb0654a96c177",
-    "notes": "## v4.2.1 \u2014 account checks: initial verification, not eligible to sell, flagged, active gigs, queue options\n\nNo new files or packages.\n\n- **\ud83d\udcf5 Initial (phone) verification.** The account check now tells if an account finished Fiverr's first\n  verification: a *Complete verification* button on the dashboard (not the ID-deadline banner's link) means\n  **not complete**; message threads on the dashboard mean **complete**.\n- **\ud83d\udeb7 Not eligible to sell.** Found from Fiverr's banner on the dashboard, or when the gig page is refused /\n  redirected.\n- **\ud83d\udea9 Flagged.** Ordinary flags and warnings (account flagged, unusual activity, a warning, account under\n  review) are now shown even when the account is not restricted and has no verification deadline. General tips\n  such as *\"\u2026may result in\u2026\"* are ignored.\n- **\ud83c\udfaf Active gigs.** The seller's gig page is read (in a background tab) and each card shows **Gigs 3/4** in the\n  top-right of its info box: green at 4 or more, amber 1\u20133, red 0. Checked on launch, then every 6 hours, and by\n  *Check Account Status Now*.\n- New **filters**: \ud83d\udeb7 Not eligible to sell, \ud83d\udea9 Flagged, \ud83d\udcf5 Initial verification incomplete, \ud83c\udfaf Under 4 active gigs;\n  *Needs attention* includes them. Desktop + Telegram alerts when an account becomes one of these.\n- **\u26a1 Speed Check** shows the new states, and has a new **\ud83c\udfaf Active gigs & eligibility to sell** option.\n- **Settings \u2192 Queue \u2014 include these profiles in automation:** Logged out, Human touch, Incomplete account (no\n  initial verification), Inactive / restricted / not eligible to sell, Flagged. Off = left out of the queue, and\n  the log says why. Defaults keep the old behaviour (only logged-out profiles are left out).\n- **\ud83d\udcf8 Capture Pages for Tuning** (\u22ef menu): saves the dashboard and gig page (text, links, page data and\n  screenshots) to `runs/captures/`, so the checks can be matched to Fiverr's exact wording. E-mails and phone\n  numbers are masked in the .json; the screenshots are not masked.",
+    "version": "4.2.2",
+    "tag": "chrome-v4.2.2",
+    "zip": "https://github.com/hibrawhim/fiverr-glass-studio/releases/download/chrome-v4.2.2/chrome-4.2.2.zip",
+    "sha256": "8d345d0605a432f7d89c11d3a617bcedb27a8e212aa9f670168a4bdb4cadf646",
+    "notes": "## v4.2.2 \u2014 setup file fix\n\n- `setup_and_install.bat` now uses Windows line endings throughout (one line had been saved differently, which\n  some Windows versions read badly).",
     "min_python": "3.10",
     "requires": [
       {
@@ -76,7 +77,7 @@
       }
     ],
     "files": {
-      "CHANGES.md": "a8150164cbf805eb407a8e333909d14a1c4b479b2af1b7cbeee5fa557477e614",
+      "CHANGES.md": "b827cbd707bab83d4b9ae537d0e07195ec3c7f9167aef40071998bff6f5d3dba",
       "account_status.py": "abcf9150b1c057502c8793521d1eb84451ce805a96b8ddd2e602c0c9522f59c6",
       "app_icon.py": "27b1c1fa40ea6a5b7b815c3b299b09c4aec24d1e933ee5f11f5c010f4f2aaec1",
       "chrome_profiles.py": "b6cac4803db66eae4cf3cf7b84f8ccaf640df971ec4da032ee6ac43f6c168fc3",
@@ -84,15 +85,15 @@
       "fiverr_studio_app.py": "cd0dd8ffd66a9009711f53444c59a6e76a5a134bc9f24aed9fd513da9c24aede",
       "inbox_reader.py": "562fabc082911dbc35be313c583b9b7a789fa7f8b1028c43e5048bdb9d336e5b",
       "profile_transfer.py": "98a759108acc5c16778224192923ceadf355c42ab44e14e054c01d8880059e26",
-      "setup_and_install.bat": "639b22f39be30f7651717f325c1170067b5b7aedb3b2006f5cddf61128f3c515",
+      "setup_and_install.bat": "ae57dd668780cee874c96d5415b8e93badd8d4026e84d8b93bc7d852830ca6c0",
       "speed_check.py": "59c17ae506cd7c0e77b519d1b3a6c96fae1c818289366520dad99436fdf140b6",
       "studio_engine.py": "251533baea39b528a71a879c81810ede29d6349365dad3b489cd8f93acf1bf31",
       "uninstall.bat": "b0d402be228d2c15f23c2dc7e8e75a8d649ff5c1d86b764cd782edbe4780e509",
       "update_ui.py": "2d2b6de3b2d33b4d09d06aa2d6c498453f5861e2100a8984ec60f08c63935a20",
       "updater.py": "1cde0767d85764534086cf36f34588870ff5ab2fe78c7b8cd1f81613bfdb0e50",
-      "version.py": "4d3e1a818fad84ca8201beb726c08dbf989d932e79429ce518b4250d5499e52b"
+      "version.py": "bd2b4e271a030da2bde6b59ccab9e9129628c13a6e6e79e75d9ee6a901eb57a9"
     },
-    "published_at": "2026-12-17T20:12:21+00:00"
+    "published_at": "2026-12-19T03:06:53+00:00"
   },
   "ix": {
     "version": "2.4.1",
